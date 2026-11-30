@@ -43,7 +43,7 @@ Inicie em modo de desenvolvimento:
 npm run dev
 ```
 
-Abra <http://localhost:5173>. O comando sobe a interface (Vite, porta 5173) e o servidor local da API (porta 8787).
+Abra <http://127.0.0.1:5180>. O comando sobe a interface (Vite, porta 5180) e o servidor local da API (porta 8787). A porta 5180 é fixa de propósito: a 5173, padrão do Vite, fica ocupada com facilidade por outro projeto.
 
 Para usar a versão compilada, com tudo servido pelo mesmo servidor:
 

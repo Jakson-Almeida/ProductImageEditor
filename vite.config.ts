@@ -13,7 +13,10 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(version),
   },
   server: {
-    port: 5173,
+    // Porta própria: 5173 é a padrão do Vite e costuma ficar ocupada por outro projeto.
+    host: '127.0.0.1',
+    port: 5180,
+    strictPort: true,
     proxy: {
       '/api': {
         target: `http://127.0.0.1:${apiPort}`,
