@@ -48,5 +48,5 @@ export function screenToDoc(view: ViewState, point: Point): Point {
 
 export function formatZoom(zoom: number): string {
   const percent = zoom * 100
-  return `${percent < 10 ? percent.toFixed(1).replace(/\.0$/, '') : Math.round(percent)}%`
+  return `${percent < 10 ? percent.toFixed(1).replace(/\.0$/, '').replace('.', ',') : Math.round(percent)}%`
 }

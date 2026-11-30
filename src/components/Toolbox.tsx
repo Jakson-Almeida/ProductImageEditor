@@ -15,6 +15,8 @@ export function Toolbox() {
             title={`${label} (${shortcut})`}
             aria-label={label}
             aria-pressed={tool === id}
+            // Clicar não tira o foco da área de trabalho, então Espaço continua movendo a imagem.
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => setTool(id)}
           >
             <Icon size={18} />
