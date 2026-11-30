@@ -1,16 +1,32 @@
+import { AiPanel } from './components/AiPanel.tsx'
+import { CanvasView } from './components/CanvasView.tsx'
+import { AboutDialog, ShortcutsDialog } from './components/HelpDialogs.tsx'
+import { MenuBar } from './components/MenuBar.tsx'
+import { OptionsBar } from './components/OptionsBar.tsx'
+import { StatusBar } from './components/StatusBar.tsx'
+import { Toasts } from './components/Toasts.tsx'
+import { Toolbox } from './components/Toolbox.tsx'
+import { useEditor } from './store/editor.ts'
+
 export default function App() {
+  const dialog = useEditor((state) => state.dialog)
+
   return (
     <div className="app">
-      <header className="menubar">
-        <span className="brand-name">AI Studio</span>
-      </header>
-      <div className="optionsbar" />
+      <MenuBar />
+      <OptionsBar />
       <div className="workspace">
-        <aside className="toolbox" />
-        <main className="stage" />
-        <aside className="sidepanel" />
+        <Toolbox />
+        <CanvasView />
+        <aside className="sidepanel">
+          <AiPanel />
+        </aside>
       </div>
-      <footer className="statusbar" />
+      <StatusBar />
+
+      {dialog === 'shortcuts' && <ShortcutsDialog />}
+      {dialog === 'about' && <AboutDialog />}
+      <Toasts />
     </div>
   )
 }

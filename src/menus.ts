@@ -1,0 +1,64 @@
+import { redo, undo } from './actions/document.ts'
+import { clearSelection, invertSelection, selectAll } from './actions/selection.ts'
+import { newProjectCommand, openImageCommand } from './commands.ts'
+import { fitToScreen, openDialog, setZoom, zoomIn, zoomOut, type EditorState } from './store/editor.ts'
+import { canRedo, canUndo } from './store/history.ts'
+
+export interface MenuItem {
+  label: string
+  shortcut?: string
+  disabled?: boolean
+  run: () => void
+}
+
+export type MenuEntry = MenuItem | 'separator'
+
+export interface MenuDefinition {
+  label: string
+  items: MenuEntry[]
+}
+
+export function buildMenus(state: EditorState): MenuDefinition[] {
+  const hasDoc = state.history.index >= 0
+  return [
+    {
+      label: 'Arquivo',
+      items: [
+        { label: 'Novo projeto', run: newProjectCommand },
+        { label: 'Abrir imagem…', shortcut: 'Ctrl+O', run: openImageCommand },
+      ],
+    },
+    {
+      label: 'Editar',
+      items: [
+        { label: 'Desfazer', shortcut: 'Ctrl+Z', disabled: !canUndo(state.history), run: undo },
+        { label: 'Refazer', shortcut: 'Ctrl+Y', disabled: !canRedo(state.history), run: redo },
+        'separator',
+        { label: 'Selecionar tudo', shortcut: 'Ctrl+A', disabled: !hasDoc, run: selectAll },
+        { label: 'Limpar seleção', shortcut: 'Ctrl+D', disabled: !state.selection, run: clearSelection },
+        { label: 'Inverter seleção', shortcut: 'Ctrl+I', disabled: !hasDoc, run: invertSelection },
+      ],
+    },
+    {
+      label: 'Imagem',
+      items: [],
+    },
+    {
+      label: 'Visualizar',
+      items: [
+        { label: 'Aproximar', shortcut: 'Ctrl++', disabled: !hasDoc, run: () => zoomIn() },
+        { label: 'Afastar', shortcut: 'Ctrl+-', disabled: !hasDoc, run: () => zoomOut() },
+        'separator',
+        { label: 'Ajustar à tela', shortcut: 'Ctrl+0', disabled: !hasDoc, run: () => fitToScreen() },
+        { label: 'Tamanho real (100%)', disabled: !hasDoc, run: () => setZoom(1) },
+      ],
+    },
+    {
+      label: 'Ajuda',
+      items: [
+        { label: 'Atalhos de teclado', run: () => openDialog('shortcuts') },
+        { label: 'Sobre o AI Studio', run: () => openDialog('about') },
+      ],
+    },
+  ]
+}
