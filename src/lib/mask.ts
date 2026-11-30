@@ -100,6 +100,36 @@ function blurLines(
 }
 
 /**
+ * Transição suave apenas do lado de dentro da seleção: vale 0 na borda e cresce até 255
+ * ao longo de `featherWidth` pixels para dentro. Fora da seleção o resultado é sempre 0,
+ * então a edição por região nunca altera pixels não selecionados.
+ *
+ * Em seleções finas a largura é reduzida até que o miolo volte a ficar totalmente opaco.
+ */
+export function featherInside(
+  alpha: Uint8ClampedArray,
+  width: number,
+  height: number,
+  featherWidth: number,
+): Uint8ClampedArray {
+  let radius = Math.round(featherWidth / 2)
+  while (radius >= 1) {
+    const blurred = featherMask(alpha, width, height, radius)
+    let peak = 0
+    for (let i = 0; i < blurred.length; i++) if (blurred[i] > peak) peak = blurred[i]
+    if (peak >= 250 || radius === 1) {
+      // O desfoque vale ~127 na borda: remapeia 127..255 para 0..255.
+      for (let i = 0; i < blurred.length; i++) {
+        blurred[i] = Math.min(alpha[i], (blurred[i] - 127.5) * 2)
+      }
+      return blurred
+    }
+    radius = Math.floor(radius / 2)
+  }
+  return new Uint8ClampedArray(alpha)
+}
+
+/**
  * Suaviza a borda da máscara com um desfoque de caixa repetido (aproxima um gaussiano).
  * Fora da imagem vale o pixel da borda, então seleções encostadas na margem não clareiam.
  */

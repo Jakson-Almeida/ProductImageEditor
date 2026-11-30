@@ -1,0 +1,51 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { DEFAULT_ENABLED_MODELS, DEFAULT_MODEL_ID } from '../lib/models.ts'
+
+export const MAX_FEATHER = 64
+
+export interface SettingsState {
+  /** Modelos que aparecem nos seletores do editor. */
+  enabledModels: string[]
+  /** Modelo padrão para gerar imagens do zero. */
+  generateModel: string
+  /** Modelo padrão para editar a imagem ou uma região. */
+  editModel: string
+  /** Proporção das imagens geradas do zero. */
+  generateAspect: string
+  /** "auto" acompanha o tamanho do documento (até 2K); senão, uma faixa como "1K" ou "4K". */
+  resolution: string
+  /** "auto" deixa o provedor decidir. */
+  quality: string
+  /** Largura, em pixels, da transição suave na borda de uma edição por região. */
+  feather: number
+}
+
+export const DEFAULT_SETTINGS: SettingsState = {
+  enabledModels: DEFAULT_ENABLED_MODELS,
+  generateModel: DEFAULT_MODEL_ID,
+  editModel: DEFAULT_MODEL_ID,
+  generateAspect: '1:1',
+  resolution: 'auto',
+  quality: 'auto',
+  feather: 12,
+}
+
+export const useSettings = create<SettingsState>()(
+  persist(() => ({ ...DEFAULT_SETTINGS }), { name: 'ai-studio:settings', version: 1 }),
+)
+
+export function updateSettings(patch: Partial<SettingsState>) {
+  useSettings.setState(patch)
+}
+
+export function setModelEnabled(modelId: string, enabled: boolean) {
+  const { enabledModels } = useSettings.getState()
+  const next = enabledModels.filter((id) => id !== modelId)
+  if (enabled) next.push(modelId)
+  useSettings.setState({ enabledModels: next })
+}
+
+export function resetSettings() {
+  useSettings.setState({ ...DEFAULT_SETTINGS })
+}

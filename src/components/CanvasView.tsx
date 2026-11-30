@@ -1,4 +1,4 @@
-import { ImagePlus } from 'lucide-react'
+import { ImagePlus, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   finishGesture,
@@ -11,7 +11,7 @@ import {
 import { StageRenderer } from '../canvas/stageRenderer.ts'
 import { openDroppedFile, openImageCommand } from '../commands.ts'
 import { screenToDoc } from '../lib/view.ts'
-import { getDocSize, panBy, setViewport, setZoom, useEditor, zoomIn, zoomOut } from '../store/editor.ts'
+import { getDocSize, openDialog, panBy, setViewport, setZoom, useEditor, zoomIn, zoomOut } from '../store/editor.ts'
 import type { Point } from '../types/editor.ts'
 import { Logo } from './Logo.tsx'
 
@@ -243,11 +243,17 @@ export function CanvasView() {
         <div className="empty-state">
           <Logo size={44} />
           <h1>Comece um projeto</h1>
-          <p className="muted">Abra uma imagem para editar com IA, ou arraste um arquivo para esta área.</p>
+          <p className="muted">
+            Abra uma imagem para editar com IA ou gere uma do zero. Também dá para arrastar um arquivo para esta área.
+          </p>
           <div className="empty-actions">
             <button type="button" className="btn btn-lg" onClick={openImageCommand}>
               <ImagePlus size={16} />
               Abrir imagem
+            </button>
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => openDialog('generate')}>
+              <Sparkles size={16} />
+              Gerar com IA
             </button>
           </div>
         </div>

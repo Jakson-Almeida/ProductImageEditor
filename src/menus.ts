@@ -41,7 +41,14 @@ export function buildMenus(state: EditorState): MenuDefinition[] {
     },
     {
       label: 'Imagem',
-      items: [],
+      items: [
+        {
+          label: 'Gerar imagem do zero…',
+          shortcut: 'Ctrl+G',
+          disabled: state.busy !== null,
+          run: () => openDialog('generate'),
+        },
+      ],
     },
     {
       label: 'Visualizar',

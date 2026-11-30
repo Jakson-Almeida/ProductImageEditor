@@ -70,9 +70,11 @@ export function shortModelName(model: Pick<ImageModel, 'id' | 'name'>): string {
   return colon > 0 ? name.slice(colon + 2) : name
 }
 
-export function formatUsd(value: number, maxDigits = 4): string {
-  const digits = value !== 0 && Math.abs(value) < 0.01 ? maxDigits : 2
-  return `US$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
+/** Valores pequenos ganham mais casas decimais: US$ 12,50, US$ 0,018, US$ 0,0004. */
+export function formatUsd(value: number): string {
+  const size = Math.abs(value)
+  const maximumFractionDigits = size === 0 || size >= 1 ? 2 : size >= 0.01 ? 3 : 4
+  return `US$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits })}`
 }
 
 const BILLABLE_LABELS: Record<string, string> = {

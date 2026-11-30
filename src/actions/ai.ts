@@ -1,0 +1,241 @@
+import { buildImageRequest, describeApiError, requestImage, type ImageResult } from '../lib/apiClient.ts'
+import { closestAspectRatio } from '../lib/aspectRatio.ts'
+import { blendWithMask } from '../lib/composite.ts'
+import { canvasToBlob, context2d, decodeImage, drawScaled, fitWithin, getBitmap, makeCanvas } from '../lib/image.ts'
+import { featherInside } from '../lib/mask.ts'
+import { effectiveAspect } from '../lib/modelOptions.ts'
+import { enumValues, pickResolution, referenceRange, shortModelName } from '../lib/models.ts'
+import { buildEditPrompt, buildRegionPrompt } from '../lib/prompts.ts'
+import { getMaskCanvas, readMaskAlpha } from '../lib/selection.ts'
+import { notify, selectCurrentEntry, useEditor } from '../store/editor.ts'
+import { findModel } from '../store/models.ts'
+import { useSettings } from '../store/settings.ts'
+import { recordUsage, type UsageOperation } from '../store/usage.ts'
+import type { Size } from '../types/editor.ts'
+import type { ImageModel, ImageRequestBody } from '../types/openrouter.ts'
+import { pushImage } from './document.ts'
+
+/** Lado maior, em pixels, das imagens de referência enviadas aos modelos. */
+export const MAX_REFERENCE_SIDE = 2048
+const GUIDE_COLOR = '#ff00ff'
+const GUIDE_OPACITY = 0.5
+
+let controller: AbortController | null = null
+
+export function cancelGeneration() {
+  controller?.abort()
+}
+
+function modelLabel(modelId: string, model: ImageModel | undefined): string {
+  return model ? shortModelName(model) : modelId
+}
+
+function shorten(text: string, max = 48): string {
+  const clean = text.trim().replace(/\s+/g, ' ')
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean
+}
+
+/** Faixa de resolução a pedir: a escolhida nas opções ou, no automático, a que cobre `longSide`. */
+function resolveResolution(model: ImageModel | undefined, longSide: number): string | undefined {
+  const { resolution } = useSettings.getState()
+  if (resolution !== 'auto' && enumValues(model, 'resolution').includes(resolution)) return resolution
+  return pickResolution(model, longSide)
+}
+
+function hasTransparency(canvas: HTMLCanvasElement): boolean {
+  const { data } = context2d(canvas).getImageData(0, 0, canvas.width, canvas.height)
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < 250) return true
+  }
+  return false
+}
+
+/** JPEG deixa o envio bem menor; PNG só quando a imagem tem transparência. */
+function encodeReference(canvas: HTMLCanvasElement, keepAlpha: boolean): string {
+  return keepAlpha ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.92)
+}
+
+/** Cópia da imagem com a região selecionada destacada em magenta, para o modelo localizar a área. */
+function buildGuide(base: HTMLCanvasElement, mask: HTMLCanvasElement): HTMLCanvasElement {
+  const highlight = makeCanvas(base.width, base.height)
+  const highlightContext = context2d(highlight)
+  highlightContext.drawImage(mask, 0, 0, base.width, base.height)
+  highlightContext.globalCompositeOperation = 'source-in'
+  highlightContext.fillStyle = GUIDE_COLOR
+  highlightContext.fillRect(0, 0, base.width, base.height)
+
+  const guide = makeCanvas(base.width, base.height)
+  const context = context2d(guide)
+  context.drawImage(base, 0, 0)
+  context.globalAlpha = GUIDE_OPACITY
+  context.drawImage(highlight, 0, 0)
+  return guide
+}
+
+function readPixels(source: CanvasImageSource, size: Size): ImageData {
+  const canvas = makeCanvas(size.width, size.height)
+  const context = context2d(canvas, true)
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(source, 0, 0, size.width, size.height)
+  return context.getImageData(0, 0, size.width, size.height)
+}
+
+/** Recompõe o resultado sobre a imagem original, só dentro da máscara. */
+async function compositeRegion(
+  base: ImageBitmap,
+  edited: ImageBitmap,
+  maskAlpha: Uint8ClampedArray,
+  doc: Size,
+): Promise<Blob> {
+  const basePixels = readPixels(base, doc)
+  const editedPixels = readPixels(edited, doc)
+  const weights = featherInside(maskAlpha, doc.width, doc.height, useSettings.getState().feather)
+  const blended = blendWithMask(basePixels.data, editedPixels.data, weights)
+  const canvas = makeCanvas(doc.width, doc.height)
+  context2d(canvas).putImageData(new ImageData(blended, doc.width, doc.height), 0, 0)
+  return canvasToBlob(canvas, 'image/png')
+}
+
+/** Envolve uma geração: marca o editor como ocupado, permite cancelar e traduz os erros. */
+async function withGeneration(
+  label: string,
+  modelId: string,
+  operation: UsageOperation,
+  body: () => ImageRequestBody,
+  finish: (result: ImageResult, cost: number | undefined) => Promise<void>,
+): Promise<boolean> {
+  if (useEditor.getState().busy) return false
+  controller = new AbortController()
+  useEditor.setState({ busy: { label, startedAt: Date.now() } })
+  try {
+    const result = await requestImage(body(), controller.signal)
+    const record = recordUsage(modelId, operation, result.usage)
+    await finish(result, record.cost ?? undefined)
+    return true
+  } catch (error) {
+    const cancelled = error instanceof DOMException && error.name === 'AbortError'
+    notify(describeApiError(error), cancelled ? 'info' : 'error')
+    return false
+  } finally {
+    controller = null
+    useEditor.setState({ busy: null })
+  }
+}
+
+/** Gera uma imagem nova a partir do texto, com o modelo e as opções escolhidos para geração. */
+export function generateImage(prompt: string): Promise<boolean> {
+  const settings = useSettings.getState()
+  const modelId = settings.generateModel
+  const model = findModel(modelId)
+  const aspectRatio = effectiveAspect(model, settings.generateAspect)
+  const name = modelLabel(modelId, model)
+  return withGeneration(
+    `Gerando com ${name}`,
+    modelId,
+    'generate',
+    () =>
+      buildImageRequest({
+        modelId,
+        model,
+        prompt,
+        aspectRatio,
+        resolution: resolveResolution(model, 1024),
+        quality: settings.quality,
+      }),
+    async (result, cost) => {
+      await pushImage(result.blob, {
+        kind: 'generate',
+        label: `Gerar: ${shorten(prompt)}`,
+        prompt,
+        model: modelId,
+        cost,
+      })
+    },
+  )
+}
+
+/** Edita a imagem atual: só a região selecionada, se houver seleção, ou a imagem inteira. */
+export async function editImage(prompt: string): Promise<boolean> {
+  const state = useEditor.getState()
+  const entry = selectCurrentEntry(state)
+  if (!entry) return false
+  const settings = useSettings.getState()
+  const modelId = settings.editModel
+  const model = findModel(modelId)
+  const doc: Size = { width: entry.width, height: entry.height }
+  const region = state.selection
+  const mask = getMaskCanvas()
+  // A máscara é copiada agora: a seleção pode mudar enquanto a geração está em andamento.
+  const maskAlpha = region && mask ? readMaskAlpha() : null
+  const name = modelLabel(modelId, model)
+
+  let base: ImageBitmap
+  try {
+    base = await getBitmap(entry)
+  } catch (error) {
+    notify(describeApiError(error), 'error')
+    return false
+  }
+
+  const buildBody = () => {
+    const referenceSize = fitWithin(doc, MAX_REFERENCE_SIDE)
+    const reference = drawScaled(base, referenceSize.width, referenceSize.height)
+    const keepAlpha = hasTransparency(reference)
+    const references = [encodeReference(reference, keepAlpha)]
+    let fullPrompt = buildEditPrompt(prompt)
+    if (region && mask && maskAlpha) {
+      // Sem a lista de modelos, assume que cabem as duas imagens.
+      const maxReferences = model ? referenceRange(model).max : 2
+      const withGuide = maxReferences >= 2
+      if (withGuide) references.push(encodeReference(buildGuide(reference, mask), false))
+      fullPrompt = buildRegionPrompt(prompt, region, doc, withGuide)
+    }
+    return buildImageRequest({
+      modelId,
+      model,
+      prompt: fullPrompt,
+      references,
+      aspectRatio: closestAspectRatio(doc.width, doc.height, enumValues(model, 'aspect_ratio')) ?? undefined,
+      resolution: resolveResolution(model, Math.max(doc.width, doc.height)),
+      quality: settings.quality,
+    })
+  }
+
+  return withGeneration(
+    region ? `Editando a região com ${name}` : `Editando a imagem com ${name}`,
+    modelId,
+    region ? 'region' : 'edit',
+    buildBody,
+    async (result, cost) => {
+      const edited = await decodeImage(result.blob)
+      try {
+        let blob: Blob
+        if (region && maskAlpha) {
+          // Busca de novo: numa geração longa o bitmap original pode ter saído do cache.
+          blob = await compositeRegion(await getBitmap(entry), edited, maskAlpha, doc)
+        } else {
+          const sameShape = Math.abs(edited.width / edited.height - doc.width / doc.height) < 0.01
+          const sameSize = edited.width === doc.width && edited.height === doc.height
+          if (sameSize || !sameShape) {
+            // Proporção diferente: esticar deformaria a imagem, então o documento assume o novo tamanho.
+            blob = result.blob
+            if (!sameShape) {
+              notify(`O modelo devolveu a imagem em ${edited.width} × ${edited.height} px; o documento mudou de tamanho.`)
+            }
+          } else {
+            blob = await canvasToBlob(drawScaled(edited, doc.width, doc.height), 'image/png')
+          }
+        }
+        await pushImage(blob, {
+          kind: region ? 'region' : 'edit',
+          label: `${region ? 'Editar região' : 'Editar'}: ${shorten(prompt)}`,
+          prompt,
+          model: modelId,
+          cost,
+        })
+      } finally {
+        edited.close()
+      }
+    },
+  )
+}
