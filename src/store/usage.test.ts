@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { makeUsageRecord, sumUsage, usageByModel } from './usage.ts'
+import {
+  makeUsageRecord,
+  recordsOnLocalDay,
+  startOfLocalDay,
+  sumUsage,
+  sumUsageToday,
+  usageByModel,
+} from './usage.ts'
 
 describe('registro de uso', () => {
   it('guarda tokens e custo informados pela API', () => {
@@ -116,5 +123,17 @@ describe('registro de uso', () => {
     expect(groups[1]).toMatchObject({ requests: 2, totalTokens: 9967 })
     expect(groups[1].cost).toBeCloseTo(0.036)
     expect(groups[3]).toMatchObject({ requests: 1, cost: 0, unknownCost: 1 })
+  })
+
+  it('soma só o gasto do dia local', () => {
+    const noon = startOfLocalDay(1_700_000_000_000) + 12 * 60 * 60 * 1000
+    const yesterday = noon - 24 * 60 * 60 * 1000
+    const dayRecords = [
+      makeUsageRecord('a', 'generate', { cost: 0.1 }, yesterday),
+      makeUsageRecord('b', 'edit', { cost: 0.2 }, noon),
+      makeUsageRecord('c', 'rembg', { cost: 0.05, provider: 'replicate', cost_estimated: true }, noon + 1),
+    ]
+    expect(recordsOnLocalDay(dayRecords, noon)).toHaveLength(2)
+    expect(sumUsageToday(dayRecords, noon).cost).toBeCloseTo(0.25)
   })
 })

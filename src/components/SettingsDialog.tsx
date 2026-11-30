@@ -16,7 +16,14 @@ import {
 import { closeDialog, useEditor, type SettingsTab } from '../store/editor.ts'
 import { loadEndpoints, loadModels, useModels } from '../store/models.ts'
 import { resetSettings, setModelEnabled, updateSettings, useSettings } from '../store/settings.ts'
-import { clearUsage, sumUsage, usageByModel, useUsage, type UsageOperation } from '../store/usage.ts'
+import {
+  clearUsage,
+  sumUsage,
+  sumUsageToday,
+  usageByModel,
+  useUsage,
+  type UsageOperation,
+} from '../store/usage.ts'
 import type { ImageModel, KeyInfo } from '../types/openrouter.ts'
 import { Dialog } from './Dialog.tsx'
 
@@ -386,6 +393,7 @@ function UsageTab() {
   }, [])
 
   const totals = useMemo(() => sumUsage(records), [records])
+  const today = useMemo(() => sumUsageToday(records), [records])
   const perModel = useMemo(() => usageByModel(records), [records])
   const recent = useMemo(() => records.slice(-RECENT_LIMIT).reverse(), [records])
   const nameOf = (id: string) => {
@@ -410,7 +418,7 @@ function UsageTab() {
           </p>
         ) : (
           <div className="stats">
-            <Stat label="Hoje" value={money(account?.usage_daily)} />
+            <Stat label="Hoje (chave)" value={money(account?.usage_daily)} hint="toda a chave OpenRouter" />
             <Stat label="Este mês" value={money(account?.usage_monthly)} />
             <Stat label="Total da chave" value={money(account?.usage)} />
             <Stat
@@ -421,8 +429,8 @@ function UsageTab() {
           </div>
         )}
         <p className="faint settings-hint">
-          Valores informados pela OpenRouter para a chave em uso. Incluem tudo o que essa chave gastou, não só neste
-          editor, e podem levar alguns instantes para refletir a última geração.
+          Fatura oficial da OpenRouter para a chave em uso — inclui outros apps e sites que usem a mesma chave, não só
+          este editor. Pode atrasar um pouco em relação à última geração.
         </p>
       </section>
 
@@ -466,24 +474,33 @@ function UsageTab() {
           </button>
         </div>
         <div className="stats">
+          <Stat
+            label="Hoje (neste editor)"
+            value={formatUsd(today.cost)}
+            hint="é o valor da barra de menus"
+          />
+          <Stat
+            label="Total do registro"
+            value={formatUsd(totals.cost)}
+            hint={totals.unknownCost > 0 ? `${totals.unknownCost} sem custo informado` : 'todos os dias guardados'}
+          />
           <Stat label="Requisições" value={formatTokens(totals.requests)} />
           <Stat label="Tokens (OpenRouter)" value={formatTokens(totals.totalTokens)} />
           <Stat
-            label="Custo total"
-            value={formatUsd(totals.cost)}
-            hint={totals.unknownCost > 0 ? `${totals.unknownCost} sem custo informado` : undefined}
-          />
-          <Stat
-            label="OpenRouter"
+            label="OpenRouter (registro)"
             value={formatUsd(totals.openRouterCost)}
             hint="custo informado pela API"
           />
           <Stat
-            label="Replicate"
+            label="Replicate (registro)"
             value={formatUsd(totals.replicateCost)}
             hint="estimativa por tempo × hardware"
           />
         </div>
+        <p className="faint settings-hint">
+          O valor da barra de menus é o gasto de <strong>hoje neste navegador</strong> (OpenRouter + Replicate
+          estimado). Para a fatura completa da chave OpenRouter, use a seção acima.
+        </p>
 
         {records.length === 0 ? (
           <p className="faint settings-hint">Nenhuma geração registrada ainda.</p>

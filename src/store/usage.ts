@@ -134,6 +134,24 @@ export function sumUsage(records: readonly UsageRecord[]): UsageTotals {
   return totals
 }
 
+/** Início do dia civil no fuso local (00:00:00.000). */
+export function startOfLocalDay(now = Date.now()): number {
+  const date = new Date(now)
+  date.setHours(0, 0, 0, 0)
+  return date.getTime()
+}
+
+/** Registros cujo `at` cai no dia local de `now`. */
+export function recordsOnLocalDay(records: readonly UsageRecord[], now = Date.now()): UsageRecord[] {
+  const start = startOfLocalDay(now)
+  const end = start + 24 * 60 * 60 * 1000
+  return records.filter((record) => record.at >= start && record.at < end)
+}
+
+export function sumUsageToday(records: readonly UsageRecord[], now = Date.now()): UsageTotals {
+  return sumUsage(recordsOnLocalDay(records, now))
+}
+
 /** Totais por modelo, do mais caro para o mais barato. */
 export function usageByModel(records: readonly UsageRecord[]): ModelUsage[] {
   const groups = new Map<string, UsageRecord[]>()

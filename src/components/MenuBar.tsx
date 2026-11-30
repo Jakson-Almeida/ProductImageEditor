@@ -5,14 +5,17 @@ import { formatUsd } from '../lib/models.ts'
 import { buildMenus } from '../menus.ts'
 import { DEFAULT_DOC_NAME, openSettings, useEditor } from '../store/editor.ts'
 import { useSettings } from '../store/settings.ts'
-import { useUsage } from '../store/usage.ts'
+import { recordsOnLocalDay, useUsage } from '../store/usage.ts'
 import { Logo } from './Logo.tsx'
 
 export function MenuBar() {
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const docName = useEditor((state) => state.docName)
-  const spent = useUsage((state) => state.records.reduce((total, record) => total + (record.cost ?? 0), 0))
+  // Consumo de hoje neste navegador (OpenRouter + Replicate estimado).
+  const spentToday = useUsage((state) =>
+    recordsOnLocalDay(state.records).reduce((total, record) => total + (record.cost ?? 0), 0),
+  )
   // Reavalia os itens (habilitado/desabilitado) quando muda algo de que eles dependem.
   useEditor(useShallow((state) => [state.history, state.selection, state.busy, state.dirty]))
   useSettings(useShallow((state) => [state.aiPanelCollapsed, state.showHistoryPanel]))
@@ -110,11 +113,11 @@ export function MenuBar() {
       <button
         type="button"
         className="btn btn-ghost spend"
-        title="Custo das gerações feitas neste navegador. Clique para ver os detalhes."
+        title="Gasto de hoje neste navegador (OpenRouter + Replicate estimado). Clique para ver os detalhes."
         onClick={() => openSettings('usage')}
       >
         <CircleDollarSign size={15} />
-        <span className="num">{formatUsd(spent)}</span>
+        <span className="num">{formatUsd(spentToday)}</span>
       </button>
       <button
         type="button"
