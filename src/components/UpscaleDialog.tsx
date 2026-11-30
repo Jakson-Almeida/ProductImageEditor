@@ -4,6 +4,7 @@ import {
   clampUpscaleScale,
   MAX_UPSCALE_SCALE,
   MIN_UPSCALE_SCALE,
+  resolveUpscaleTarget,
   scaledSize,
   UPSCALE_PRESETS,
   upscaleBlockedReason,
@@ -19,21 +20,21 @@ function formatScale(scale: number): string {
 
 export function UpscaleDialog() {
   const entry = useEditor(selectCurrentEntry)
+  const activeLayerId = useEditor((state) => state.activeLayerId)
   const busy = useEditor((state) => state.busy !== null)
   const replicateConfigured = useModels((state) => state.replicateConfigured)
   const [scale, setScale] = useState(2)
   const [custom, setCustom] = useState('2')
   const [faceEnhance, setFaceEnhance] = useState(false)
 
-  const doc = entry ? { width: entry.width, height: entry.height } : null
+  const target = entry ? resolveUpscaleTarget(entry, activeLayerId) : null
   const factor = clampUpscaleScale(scale)
-  const target = doc ? scaledSize(doc, factor) : null
-  const blocked = doc ? upscaleBlockedReason(doc, factor) : 'Abra uma imagem primeiro.'
-  const hasLayers = Boolean(entry?.layers?.some((layer) => layer.visible))
+  const resultSize = target ? scaledSize(target, factor) : null
+  const blocked = target ? upscaleBlockedReason(target, factor) : 'Abra uma imagem primeiro.'
 
   const presets = useMemo(() => [...UPSCALE_PRESETS], [])
 
-  if (!entry || !doc || !target) return null
+  if (!entry || !target || !resultSize) return null
 
   const applyScale = (value: number) => {
     const next = clampUpscaleScale(value)
@@ -58,9 +59,11 @@ export function UpscaleDialog() {
         )}
 
         <p className="faint">
-          Tamanho atual:{' '}
+          Alvo:{' '}
+          <span className="muted">{target.label}</span>
+          {' · '}
           <span className="muted num">
-            {doc.width} × {doc.height} px
+            {target.width} × {target.height} px
           </span>
         </p>
 
@@ -105,7 +108,7 @@ export function UpscaleDialog() {
         <p className={blocked ? 'notice notice-error' : 'notice'}>
           Resultado:{' '}
           <strong className="num">
-            {target.width} × {target.height} px
+            {resultSize.width} × {resultSize.height} px
           </strong>{' '}
           ({formatScale(factor)})
           {blocked ? (
@@ -114,10 +117,16 @@ export function UpscaleDialog() {
               {blocked}
             </>
           ) : null}
-          {hasLayers && !blocked ? (
+          {!blocked && target.kind === 'layer' ? (
             <>
               <br />
-              As camadas visíveis serão mescladas na imagem principal antes de ampliar.
+              Só esta camada será ampliada; a imagem principal e as demais camadas permanecem.
+            </>
+          ) : null}
+          {!blocked && target.kind === 'base' && (entry.layers?.length ?? 0) > 0 ? (
+            <>
+              <br />
+              A imagem principal será ampliada; as outras camadas acompanham a escala (posição e tamanho).
             </>
           ) : null}
         </p>
