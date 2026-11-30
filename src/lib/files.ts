@@ -18,6 +18,64 @@ export function pickFile(accept: string): Promise<File | null> {
   })
 }
 
+/* Seletores de arquivo nativos (File System Access API), ausentes em parte dos navegadores. */
+
+export interface PickerType {
+  description: string
+  accept: Record<string, string[]>
+}
+
+interface PickerWindow {
+  showSaveFilePicker?: (options: { suggestedName?: string; types?: PickerType[] }) => Promise<FileSystemFileHandle>
+  showOpenFilePicker?: (options: { types?: PickerType[]; multiple?: boolean }) => Promise<FileSystemFileHandle[]>
+}
+
+/** Os seletores nativos disponíveis neste navegador (cada um pode faltar). */
+export function pickers(): PickerWindow {
+  const host = window as unknown as PickerWindow
+  return {
+    showSaveFilePicker: host.showSaveFilePicker?.bind(window),
+    showOpenFilePicker: host.showOpenFilePicker?.bind(window),
+  }
+}
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
+export async function writeToHandle(handle: FileSystemFileHandle, data: Blob | Uint8Array<ArrayBuffer>) {
+  const writable = await handle.createWritable()
+  await writable.write(data)
+  await writable.close()
+}
+
+/**
+ * Salva um arquivo deixando o usuário escolher o destino quando o navegador permite;
+ * senão, baixa pela pasta de downloads. `makeBlob` só roda depois de o destino ser escolhido.
+ */
+export async function saveBlobAs(
+  makeBlob: () => Promise<Blob>,
+  suggestedName: string,
+  type: PickerType,
+): Promise<{ fileName: string; blob: Blob } | null> {
+  const { showSaveFilePicker } = pickers()
+  if (showSaveFilePicker) {
+    let handle: FileSystemFileHandle
+    try {
+      handle = await showSaveFilePicker({ suggestedName, types: [type] })
+    } catch (error) {
+      if (isAbortError(error)) return null
+      throw error
+    }
+    const blob = await makeBlob()
+    await writeToHandle(handle, blob)
+    return { fileName: handle.name, blob }
+  }
+  const blob = await makeBlob()
+  downloadBlob(blob, suggestedName)
+  return { fileName: suggestedName, blob }
+}
+
 export function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -49,6 +107,7 @@ export function safeFileName(name: string, fallback = 'imagem'): string {
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 2 : 1)} MB`
+  const decimal = (value: number, digits: number) => value.toFixed(digits).replace('.', ',')
+  if (bytes < 1024 * 1024) return `${decimal(bytes / 1024, bytes < 10 * 1024 ? 1 : 0)} KB`
+  return `${decimal(bytes / (1024 * 1024), bytes < 10 * 1024 * 1024 ? 2 : 1)} MB`
 }

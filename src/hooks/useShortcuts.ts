@@ -1,7 +1,14 @@
 import { useEffect } from 'react'
 import { redo, undo } from '../actions/document.ts'
 import { clearSelection, invertSelection, selectAll } from '../actions/selection.ts'
-import { openDroppedFile, openImageCommand } from '../commands.ts'
+import {
+  exportCommand,
+  openDroppedFile,
+  openImageCommand,
+  openProjectCommand,
+  saveAsCommand,
+  saveCommand,
+} from '../commands.ts'
 import { fitToScreen, openDialog, setBrushSize, setTool, useEditor, zoomIn, zoomOut } from '../store/editor.ts'
 import { TOOLS } from '../tools.ts'
 
@@ -12,6 +19,10 @@ function isTextField(target: EventTarget | null): boolean {
 /** Atalhos com Ctrl (ou Cmd) que valem mesmo com o cursor em um campo de texto. */
 const GLOBAL_COMMANDS: Record<string, () => void> = {
   o: openImageCommand,
+  'shift+o': openProjectCommand,
+  s: saveCommand,
+  'shift+s': saveAsCommand,
+  e: exportCommand,
   g: () => {
     if (!useEditor.getState().busy) openDialog('generate')
   },

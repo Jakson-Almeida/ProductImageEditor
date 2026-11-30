@@ -1,6 +1,13 @@
 import { redo, undo } from './actions/document.ts'
 import { clearSelection, invertSelection, selectAll } from './actions/selection.ts'
-import { newProjectCommand, openImageCommand } from './commands.ts'
+import {
+  exportCommand,
+  newProjectCommand,
+  openImageCommand,
+  openProjectCommand,
+  saveAsCommand,
+  saveCommand,
+} from './commands.ts'
 import { fitToScreen, openDialog, setZoom, zoomIn, zoomOut, type EditorState } from './store/editor.ts'
 import { canRedo, canUndo } from './store/history.ts'
 
@@ -26,6 +33,12 @@ export function buildMenus(state: EditorState): MenuDefinition[] {
       items: [
         { label: 'Novo projeto', run: newProjectCommand },
         { label: 'Abrir imagem…', shortcut: 'Ctrl+O', run: openImageCommand },
+        { label: 'Abrir projeto…', shortcut: 'Ctrl+Shift+O', run: openProjectCommand },
+        'separator',
+        { label: 'Salvar projeto', shortcut: 'Ctrl+S', disabled: !hasDoc, run: saveCommand },
+        { label: 'Salvar projeto como…', shortcut: 'Ctrl+Shift+S', disabled: !hasDoc, run: saveAsCommand },
+        'separator',
+        { label: 'Exportar imagem…', shortcut: 'Ctrl+E', disabled: !hasDoc, run: exportCommand },
       ],
     },
     {

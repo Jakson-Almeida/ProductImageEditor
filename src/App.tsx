@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
+import { initPersistence } from './actions/project.ts'
 import { AiPanel } from './components/AiPanel.tsx'
 import { BusyOverlay } from './components/BusyOverlay.tsx'
 import { CanvasView } from './components/CanvasView.tsx'
+import { ExportDialog } from './components/ExportDialog.tsx'
 import { GenerateDialog } from './components/GenerateDialog.tsx'
 import { AboutDialog, ShortcutsDialog } from './components/HelpDialogs.tsx'
 import { HistoryPanel } from './components/HistoryPanel.tsx'
@@ -21,6 +23,7 @@ export default function App() {
 
   useEffect(() => {
     void loadModels()
+    void initPersistence()
   }, [])
 
   return (
@@ -41,6 +44,7 @@ export default function App() {
       <StatusBar />
 
       {dialog === 'generate' && <GenerateDialog />}
+      {dialog === 'export' && <ExportDialog />}
       {dialog === 'shortcuts' && <ShortcutsDialog />}
       {dialog === 'about' && <AboutDialog />}
       <Toasts />

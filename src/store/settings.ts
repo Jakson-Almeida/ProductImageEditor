@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { ExportFormat } from '../lib/exportImage.ts'
 import { DEFAULT_ENABLED_MODELS, DEFAULT_MODEL_ID } from '../lib/models.ts'
 
 export const MAX_FEATHER = 64
@@ -19,6 +20,9 @@ export interface SettingsState {
   quality: string
   /** Largura, em pixels, da transição suave na borda de uma edição por região. */
   feather: number
+  /** Últimas opções usadas ao exportar. */
+  exportFormat: ExportFormat
+  exportQuality: number
 }
 
 export const DEFAULT_SETTINGS: SettingsState = {
@@ -29,6 +33,8 @@ export const DEFAULT_SETTINGS: SettingsState = {
   resolution: 'auto',
   quality: 'auto',
   feather: 12,
+  exportFormat: 'png',
+  exportQuality: 92,
 }
 
 export const useSettings = create<SettingsState>()(

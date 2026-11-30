@@ -1,6 +1,14 @@
 import { newProject, openImageFile } from './actions/document.ts'
+import {
+  forgetProjectFile,
+  isProjectFile,
+  openProjectFile,
+  pickAndOpenProject,
+  saveProject,
+  saveProjectAs,
+} from './actions/project.ts'
 import { pickFile } from './lib/files.ts'
-import { notifyError, useEditor } from './store/editor.ts'
+import { notify, notifyError, openDialog, useEditor } from './store/editor.ts'
 
 /*
  * Comandos acionados por menus, botões e atalhos. Cada um trata os próprios
@@ -21,9 +29,29 @@ export function openImageCommand() {
   })
 }
 
-/** Abre um arquivo solto ou colado na janela. */
+/** Abre um arquivo solto ou colado na janela: projeto (.aistudio) ou imagem. */
 export function openDroppedFile(file: File) {
-  guard(() => openImageFile(file))
+  guard(() => (isProjectFile(file) ? openProjectFile(file) : openImageFile(file)))
+}
+
+export function openProjectCommand() {
+  guard(pickAndOpenProject)
+}
+
+export function saveCommand() {
+  guard(saveProject)
+}
+
+export function saveAsCommand() {
+  guard(saveProjectAs)
+}
+
+export function exportCommand() {
+  if (useEditor.getState().history.index < 0) {
+    notify('Abra ou gere uma imagem antes de exportar.')
+    return
+  }
+  openDialog('export')
 }
 
 export function newProjectCommand() {
@@ -35,5 +63,6 @@ export function newProjectCommand() {
   ) {
     return
   }
+  forgetProjectFile()
   guard(newProject)
 }
