@@ -3,6 +3,9 @@ export const REPLICATE_BASE_URL = 'https://api.replicate.com/v1'
 /** Modelo padrão para remover o fundo (PNG transparente). */
 export const REMOVE_BG_MODEL = 'lucataco/remove-bg'
 
+/** Upscaler clássico, rápido e com fator de escala configurável. */
+export const UPSCALE_MODEL = 'nightmareai/real-esrgan'
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 export interface ReplicateOptions {
@@ -23,16 +26,24 @@ export interface ReplicatePrediction {
   urls?: { get?: string; cancel?: string }
 }
 
-export interface RemoveBackgroundResult {
-  /** PNG (ou outro formato) em base64, sem o prefixo data:. */
+export interface ReplicateImageResult {
+  /** Imagem em base64, sem o prefixo data:. */
   base64: string
   mediaType: string
   predictionId: string | undefined
+  model: string
+}
+
+export interface UpscaleInput {
+  imageDataUrl: string
+  scale: number
+  faceEnhance?: boolean
 }
 
 export interface ReplicateClient {
   readonly hasKey: boolean
-  removeBackground(imageDataUrl: string, signal?: AbortSignal): Promise<RemoveBackgroundResult>
+  removeBackground(imageDataUrl: string, signal?: AbortSignal): Promise<ReplicateImageResult>
+  upscale(input: UpscaleInput, signal?: AbortSignal): Promise<ReplicateImageResult>
   cancel(predictionId: string): Promise<void>
 }
 
@@ -100,20 +111,8 @@ export function createReplicate(options: ReplicateOptions = {}): ReplicateClient
     }
   }
 
-  async function createOnModel(imageDataUrl: string, signal?: AbortSignal): Promise<Response> {
-    return fetchImpl(`${baseUrl}/models/${REMOVE_BG_MODEL}/predictions`, {
-      method: 'POST',
-      headers: headers({
-        'Content-Type': 'application/json',
-        Prefer: `wait=${waitSeconds}`,
-      }),
-      body: JSON.stringify({ input: { image: imageDataUrl } }),
-      signal,
-    })
-  }
-
-  async function latestVersion(signal?: AbortSignal): Promise<string> {
-    const response = await fetchImpl(`${baseUrl}/models/${REMOVE_BG_MODEL}`, {
+  async function latestVersion(model: string, signal?: AbortSignal): Promise<string> {
+    const response = await fetchImpl(`${baseUrl}/models/${model}`, {
       method: 'GET',
       headers: headers(),
       signal,
@@ -129,18 +128,33 @@ export function createReplicate(options: ReplicateOptions = {}): ReplicateClient
       (isRecord(body) && isRecord(body.latest_version) && typeof body.latest_version.id === 'string'
         ? body.latest_version.id
         : null) || (isRecord(body) && typeof body.version === 'string' ? body.version : null)
-    if (!version) throw new Error('A Replicate não informou a versão do modelo de remover fundo.')
+    if (!version) throw new Error(`A Replicate não informou a versão do modelo ${model}.`)
     return version
   }
 
-  async function createWithVersion(imageDataUrl: string, version: string, signal?: AbortSignal): Promise<Response> {
+  async function createPrediction(
+    model: string,
+    input: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const onModel = await fetchImpl(`${baseUrl}/models/${model}/predictions`, {
+      method: 'POST',
+      headers: headers({
+        'Content-Type': 'application/json',
+        Prefer: `wait=${waitSeconds}`,
+      }),
+      body: JSON.stringify({ input }),
+      signal,
+    })
+    if (onModel.status !== 404 && onModel.status !== 405) return onModel
+    const version = await latestVersion(model, signal)
     return fetchImpl(`${baseUrl}/predictions`, {
       method: 'POST',
       headers: headers({
         'Content-Type': 'application/json',
         Prefer: `wait=${waitSeconds}`,
       }),
-      body: JSON.stringify({ version, input: { image: imageDataUrl } }),
+      body: JSON.stringify({ version, input }),
       signal,
     })
   }
@@ -164,7 +178,7 @@ export function createReplicate(options: ReplicateOptions = {}): ReplicateClient
       const response = await fetchImpl(getUrl, { method: 'GET', headers: headers(), signal })
       const body = await readJson(response)
       if (!response.ok) {
-        throw Object.assign(new Error(predictionError(body, 'Falha ao consultar a Remoção de fundo.')), {
+        throw Object.assign(new Error(predictionError(body, 'Falha ao consultar a predição na Replicate.')), {
           status: response.status,
           body,
         })
@@ -172,6 +186,63 @@ export function createReplicate(options: ReplicateOptions = {}): ReplicateClient
       current = body as ReplicatePrediction
     }
     return current
+  }
+
+  async function runImageModel(
+    model: string,
+    input: Record<string, unknown>,
+    label: string,
+    signal?: AbortSignal,
+  ): Promise<ReplicateImageResult> {
+    if (!apiKey) {
+      throw Object.assign(new Error('Chave da Replicate não configurada.'), {
+        status: 503,
+        code: 'missing_replicate_key',
+      })
+    }
+    const image = input.image
+    if (typeof image !== 'string' || !image.startsWith('data:image/')) {
+      throw Object.assign(new Error('Envie a imagem como data URL.'), { status: 400, code: 'invalid_request' })
+    }
+
+    const response = await createPrediction(model, input, signal)
+    let body = (await readJson(response)) as ReplicatePrediction
+    if (!response.ok && response.status !== 202) {
+      throw Object.assign(new Error(predictionError(body, `${label} falhou na Replicate.`)), {
+        status: response.status,
+        body,
+        code: response.status === 401 || response.status === 403 ? 'replicate_auth' : 'replicate_error',
+      })
+    }
+
+    if (body.status === 'starting' || body.status === 'processing') {
+      body = await poll(body, signal)
+    }
+
+    if (body.status === 'canceled' || signal?.aborted) {
+      throw Object.assign(new DOMException('Aborted', 'AbortError'), { status: 499 })
+    }
+    if (body.status === 'failed') {
+      throw Object.assign(new Error(body.error || `${label} falhou na Replicate.`), {
+        status: 502,
+        code: 'replicate_failed',
+      })
+    }
+
+    const url = firstOutputUrl(body.output)
+    if (!url) {
+      throw Object.assign(new Error('A Replicate respondeu sem a imagem resultante.'), {
+        status: 502,
+        code: 'empty_result',
+      })
+    }
+    const file = await download(url, signal)
+    return {
+      base64: file.base64,
+      mediaType: file.mediaType || 'image/png',
+      predictionId: body.id,
+      model,
+    }
   }
 
   return {
@@ -185,56 +256,28 @@ export function createReplicate(options: ReplicateOptions = {}): ReplicateClient
       }).catch(() => undefined)
     },
 
-    async removeBackground(imageDataUrl: string, signal?: AbortSignal): Promise<RemoveBackgroundResult> {
-      if (!apiKey) {
-        throw Object.assign(new Error('Chave da Replicate não configurada.'), {
-          status: 503,
-          code: 'missing_replicate_key',
+    removeBackground(imageDataUrl: string, signal?: AbortSignal) {
+      return runImageModel(REMOVE_BG_MODEL, { image: imageDataUrl }, 'A remoção de fundo', signal)
+    },
+
+    upscale(input: UpscaleInput, signal?: AbortSignal) {
+      const scale = Number(input.scale)
+      if (!Number.isFinite(scale) || scale < 1 || scale > 10) {
+        throw Object.assign(new Error('O fator de escala deve estar entre 1 e 10.'), {
+          status: 400,
+          code: 'invalid_request',
         })
       }
-      if (!imageDataUrl.startsWith('data:image/')) {
-        throw Object.assign(new Error('Envie a imagem como data URL.'), { status: 400, code: 'invalid_request' })
-      }
-
-      let response = await createOnModel(imageDataUrl, signal)
-      // Alguns modelos da comunidade só aceitam o endpoint com version id.
-      if (response.status === 404 || response.status === 405) {
-        const version = await latestVersion(signal)
-        response = await createWithVersion(imageDataUrl, version, signal)
-      }
-
-      let body = (await readJson(response)) as ReplicatePrediction
-      if (!response.ok && response.status !== 202) {
-        throw Object.assign(new Error(predictionError(body, 'A Remoção de fundo falhou na Replicate.')), {
-          status: response.status,
-          body,
-          code: response.status === 401 || response.status === 403 ? 'replicate_auth' : 'replicate_error',
-        })
-      }
-
-      if (body.status === 'starting' || body.status === 'processing') {
-        body = await poll(body, signal)
-      }
-
-      if (body.status === 'canceled' || signal?.aborted) {
-        throw Object.assign(new DOMException('Aborted', 'AbortError'), { status: 499 })
-      }
-      if (body.status === 'failed') {
-        throw Object.assign(new Error(body.error || 'A Remoção de fundo falhou na Replicate.'), {
-          status: 502,
-          code: 'replicate_failed',
-        })
-      }
-
-      const url = firstOutputUrl(body.output)
-      if (!url) {
-        throw Object.assign(new Error('A Replicate respondeu sem a imagem resultante.'), {
-          status: 502,
-          code: 'empty_result',
-        })
-      }
-      const file = await download(url, signal)
-      return { base64: file.base64, mediaType: file.mediaType || 'image/png', predictionId: body.id }
+      return runImageModel(
+        UPSCALE_MODEL,
+        {
+          image: input.imageDataUrl,
+          scale,
+          face_enhance: Boolean(input.faceEnhance),
+        },
+        'O upscale',
+        signal,
+      )
     },
   }
 }

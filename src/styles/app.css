@@ -494,6 +494,16 @@
   margin-top: 8px;
 }
 
+.upscale-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice-check {
+  margin-top: 4px;
+}
+
 .history-empty {
   padding: 0 14px 14px;
   font-size: 12px;

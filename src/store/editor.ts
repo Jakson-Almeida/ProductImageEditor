@@ -3,7 +3,7 @@ import { fitView, stepZoom, zoomAt } from '../lib/view.ts'
 import type { Bounds, HistoryEntry, Point, Size, Tool, ViewState } from '../types/editor.ts'
 import { currentEntry, emptyHistory, type HistoryState } from './history.ts'
 
-export type DialogName = 'settings' | 'export' | 'generate' | 'shortcuts' | 'about' | 'rembg'
+export type DialogName = 'settings' | 'export' | 'generate' | 'shortcuts' | 'about' | 'rembg' | 'upscale'
 export type SettingsTab = 'models' | 'usage'
 
 export interface Toast {

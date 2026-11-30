@@ -3,7 +3,7 @@ export type Tool = 'hand' | 'rect' | 'lasso' | 'brush' | 'eraser' | 'zoom'
 /** Como uma nova seleção se combina com a existente. */
 export type SelectionMode = 'replace' | 'add' | 'subtract'
 
-export type EntryKind = 'open' | 'generate' | 'edit' | 'region' | 'rembg'
+export type EntryKind = 'open' | 'generate' | 'edit' | 'region' | 'rembg' | 'upscale'
 
 export interface Size {
   width: number

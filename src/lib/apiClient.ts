@@ -243,3 +243,33 @@ export async function requestRemoveBackground(image: string, signal?: AbortSigna
   const mediaType = first.media_type || sniffMediaType(bytes) || 'image/png'
   return { blob: new Blob([bytes], { type: mediaType }), mediaType, usage: result.usage ?? {} }
 }
+
+export interface UpscaleRequest {
+  /** Data URL da imagem. */
+  image: string
+  /** Fator de escala (1–10). */
+  scale: number
+  /** Opcional: melhora rostos com GFPGAN. */
+  faceEnhance?: boolean
+}
+
+/** Amplia a imagem via Replicate (`nightmareai/real-esrgan`). */
+export async function requestUpscale(input: UpscaleRequest, signal?: AbortSignal): Promise<ImageResult> {
+  const result = await call<ImageResponse>('/api/replicate/upscale', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      image: input.image,
+      scale: input.scale,
+      face_enhance: Boolean(input.faceEnhance),
+    }),
+    signal,
+  })
+  const first = result.data?.find((item) => item.b64_json)
+  if (!first?.b64_json) {
+    throw new ApiError('O upscale respondeu sem nenhuma imagem.', 502, 'empty_result')
+  }
+  const bytes = base64ToBytes(first.b64_json)
+  const mediaType = first.media_type || sniffMediaType(bytes) || 'image/png'
+  return { blob: new Blob([bytes], { type: mediaType }), mediaType, usage: result.usage ?? {} }
+}

@@ -17,6 +17,7 @@ Os modelos de geração/edição são acessados pela [OpenRouter](https://openro
 - **Editar só uma região**: selecione com retângulo, laço ou pincel. O resultado é recomposto sobre a imagem original, então os pixels fora da seleção ficam idênticos.
 - **Imagens de referência**: cole (`Ctrl+V`) ou arraste imagens para o prompt, inclusive estados do Histórico, para a IA usar um produto, um logo ou um estilo. O limite segue o modelo escolhido.
 - **Remover fundo**: via Replicate (`lucataco/remove-bg`), na imagem inteira ou só na seleção. O resultado pode ir para a imagem principal ou para uma **camada** sobreposta, que você move com a ferramenta Mão sem alterar o fundo.
+- **Ampliar imagem (upscale)**: via Replicate (`nightmareai/real-esrgan`), com fator à escolha (2×, 3×, 4× ou personalizado até 10×) e opção de melhorar rostos.
 - **Histórico de edições**: cada imagem aberta, gerada ou editada vira um estado. `Ctrl+Z` desfaz, `Ctrl+Y` (ou `Ctrl+Shift+Z`) refaz, e o painel Histórico permite pular para qualquer estado.
 - **Salvamento automático**: o projeto é gravado no navegador a cada alteração e reaberto na próxima visita.
 - **Arquivo de projeto** (`.aistudio`): salvar, salvar como e abrir, com todo o histórico e a seleção.
@@ -154,6 +155,7 @@ Rotas do servidor local:
 | `GET /api/models/:autor/:modelo/endpoints` | Provedores e preços de um modelo. |
 | `POST /api/images` | Gera ou edita uma imagem. |
 | `POST /api/replicate/remove-bg` | Remove o fundo (Replicate, `lucataco/remove-bg`). |
+| `POST /api/replicate/upscale` | Amplia a imagem (Replicate, `nightmareai/real-esrgan`). |
 | `GET /api/key` | Uso e limite da chave. |
 
 ## Limitações desta versão

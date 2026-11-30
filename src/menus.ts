@@ -76,6 +76,11 @@ export function buildMenus(state: EditorState): MenuDefinition[] {
           disabled: !hasDoc || state.busy !== null,
           run: () => openDialog('rembg'),
         },
+        {
+          label: 'Ampliar imagem…',
+          disabled: !hasDoc || state.busy !== null,
+          run: () => openDialog('upscale'),
+        },
       ],
     },
     {

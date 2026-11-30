@@ -10,6 +10,7 @@ import { HistoryPanel } from './components/HistoryPanel.tsx'
 import { LayersPanel } from './components/LayersPanel.tsx'
 import { MenuBar } from './components/MenuBar.tsx'
 import { RemoveBgDialog } from './components/RemoveBgDialog.tsx'
+import { UpscaleDialog } from './components/UpscaleDialog.tsx'
 import { OptionsBar } from './components/OptionsBar.tsx'
 import { SettingsDialog } from './components/SettingsDialog.tsx'
 import { StatusBar } from './components/StatusBar.tsx'
@@ -49,6 +50,7 @@ export default function App() {
 
       {dialog === 'generate' && <GenerateDialog />}
       {dialog === 'rembg' && <RemoveBgDialog />}
+      {dialog === 'upscale' && <UpscaleDialog />}
       {dialog === 'export' && <ExportDialog />}
       {dialog === 'settings' && <SettingsDialog />}
       {dialog === 'shortcuts' && <ShortcutsDialog />}

@@ -15,7 +15,7 @@ export const PROJECT_VERSION = 2
 
 const MANIFEST_FILE = 'manifest.json'
 const SELECTION_FILE = 'selection.png'
-const ENTRY_KINDS: readonly EntryKind[] = ['open', 'generate', 'edit', 'region', 'rembg']
+const ENTRY_KINDS: readonly EntryKind[] = ['open', 'generate', 'edit', 'region', 'rembg', 'upscale']
 
 const EXTENSIONS: Record<string, string> = {
   'image/png': 'png',

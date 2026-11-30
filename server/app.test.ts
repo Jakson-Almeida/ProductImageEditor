@@ -377,3 +377,50 @@ describe('POST /api/replicate/remove-bg', () => {
     expect(calls[0].body).toEqual({ input: { image: tinyPng } })
   })
 })
+
+describe('POST /api/replicate/upscale', () => {
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgo='
+
+  it('valida o fator de escala', async () => {
+    const { post } = await start(() => json({}), { apiKey: 'sk-or', replicateApiKey: 'r8_teste' })
+    const response = await post('/api/replicate/upscale', { image: tinyPng, scale: 0 })
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('invalid_request')
+  })
+
+  it('amplia a imagem e devolve o resultado em base64', async () => {
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d])
+    const { post, calls } = await start(
+      async (call) => {
+        if (call.url.includes('/models/nightmareai/real-esrgan/predictions')) {
+          return json({
+            id: 'pred_up',
+            status: 'succeeded',
+            output: 'https://replicate.test/up.png',
+          })
+        }
+        if (call.url === 'https://replicate.test/up.png') {
+          return new Response(pngBytes, { headers: { 'Content-Type': 'image/png' } })
+        }
+        return json({ error: 'unexpected' }, 500)
+      },
+      { apiKey: 'sk-or', replicateApiKey: 'r8_teste', replicateBaseUrl: 'https://replicate.test/v1' },
+    )
+
+    const response = await post('/api/replicate/upscale', {
+      image: tinyPng,
+      scale: 2,
+      face_enhance: true,
+    })
+    expect(response.status).toBe(200)
+    expect(response.body).toMatchObject({
+      provider: 'replicate',
+      model: 'nightmareai/real-esrgan',
+      scale: 2,
+      data: [{ b64_json: pngBytes.toString('base64'), media_type: 'image/png' }],
+    })
+    expect(calls[0].body).toEqual({
+      input: { image: tinyPng, scale: 2, face_enhance: true },
+    })
+  })
+})

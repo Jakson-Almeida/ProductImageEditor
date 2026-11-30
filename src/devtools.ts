@@ -3,6 +3,7 @@ import * as documentActions from './actions/document.ts'
 import * as layerActions from './actions/layers.ts'
 import * as projectActions from './actions/project.ts'
 import * as rembgActions from './actions/rembg.ts'
+import * as upscaleActions from './actions/upscale.ts'
 import * as selectionActions from './actions/selection.ts'
 import * as projectFile from './lib/projectFile.ts'
 import * as selection from './lib/selection.ts'
@@ -27,6 +28,7 @@ const hooks = {
   documentActions,
   layerActions,
   rembgActions,
+  upscaleActions,
   projectActions,
   selectionActions,
   projectFile,

@@ -127,7 +127,7 @@ export async function pushImage(
 export async function pushLayerChange(layers: Layer[], label: string, activeLayerId?: string | null) {
   const current = selectCurrentEntry(get())
   if (!current) return
-  await pushImage(current.blob, { kind: current.kind === 'rembg' ? 'rembg' : current.kind, label }, {
+  await pushImage(current.blob, { kind: current.kind, label }, {
     layers,
     activeLayerId: activeLayerId === undefined ? get().activeLayerId : activeLayerId,
   })

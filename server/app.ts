@@ -215,6 +215,24 @@ export function createApp(options: AppOptions = {}) {
     )
   }
 
+  function handleReplicateError(res: Response, error: unknown, aborted: boolean, timedOutLabel: string) {
+    if (aborted || isAbortError(error)) return
+    const timedOut = error instanceof Error && error.name === 'TimeoutError'
+    if (timedOut) {
+      return sendError(res, 504, timedOutLabel, 'timeout')
+    }
+    const status = isRecord(error) && typeof error.status === 'number' ? error.status : 502
+    const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'replicate_error'
+    const message =
+      error instanceof Error && error.message
+        ? error.message
+        : 'Não foi possível falar com a Replicate. Confira sua conexão e a chave.'
+    if (status === 401 || status === 403 || code === 'replicate_auth') {
+      return sendError(res, 401, 'Chave da Replicate inválida. Confira REPLICATE_API_KEY no arquivo .env.', code)
+    }
+    sendError(res, status >= 400 && status < 600 ? status : 502, message, code)
+  }
+
   app.post('/api/replicate/remove-bg', requireReplicate, async (req, res) => {
     const image = isRecord(req.body) ? req.body.image : undefined
     if (typeof image !== 'string' || !image.startsWith('data:image/')) {
@@ -234,25 +252,49 @@ export function createApp(options: AppOptions = {}) {
       const result = await replicate.removeBackground(image, signal)
       res.json({
         data: [{ b64_json: result.base64, media_type: result.mediaType }],
-        model: 'lucataco/remove-bg',
+        model: result.model,
         provider: 'replicate',
       })
     } catch (error) {
-      if (abort.signal.aborted || isAbortError(error)) return
-      const timedOut = error instanceof Error && error.name === 'TimeoutError'
-      if (timedOut) {
-        return sendError(res, 504, 'A remoção de fundo demorou demais e foi interrompida.', 'timeout')
-      }
-      const status = isRecord(error) && typeof error.status === 'number' ? error.status : 502
-      const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'replicate_error'
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : 'Não foi possível falar com a Replicate. Confira sua conexão e a chave.'
-      if (status === 401 || status === 403 || code === 'replicate_auth') {
-        return sendError(res, 401, 'Chave da Replicate inválida. Confira REPLICATE_API_KEY no arquivo .env.', code)
-      }
-      sendError(res, status >= 400 && status < 600 ? status : 502, message, code)
+      handleReplicateError(
+        res,
+        error,
+        abort.signal.aborted,
+        'A remoção de fundo demorou demais e foi interrompida.',
+      )
+    }
+  })
+
+  app.post('/api/replicate/upscale', requireReplicate, async (req, res) => {
+    const image = isRecord(req.body) ? req.body.image : undefined
+    const scale = isRecord(req.body) ? Number(req.body.scale) : NaN
+    const faceEnhance = isRecord(req.body) ? Boolean(req.body.face_enhance ?? req.body.faceEnhance) : false
+    if (typeof image !== 'string' || !image.startsWith('data:image/')) {
+      return sendError(res, 400, 'Envie a imagem como data URL (data:image/…).', 'invalid_request')
+    }
+    if (!Number.isFinite(scale) || scale < 1 || scale > 10) {
+      return sendError(res, 400, 'Informe um fator de escala entre 1 e 10.', 'invalid_request')
+    }
+    if (image.length > 40_000_000) {
+      return sendError(res, 413, 'A imagem enviada é grande demais para o upscale.', 'payload_too_large')
+    }
+
+    const abort = new AbortController()
+    res.on('close', () => {
+      if (!res.writableEnded) abort.abort()
+    })
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(removeBgTimeoutMs)])
+
+    try {
+      const result = await replicate.upscale({ imageDataUrl: image, scale, faceEnhance }, signal)
+      res.json({
+        data: [{ b64_json: result.base64, media_type: result.mediaType }],
+        model: result.model,
+        provider: 'replicate',
+        scale,
+      })
+    } catch (error) {
+      handleReplicateError(res, error, abort.signal.aborted, 'O upscale demorou demais e foi interrompido.')
     }
   })
 
