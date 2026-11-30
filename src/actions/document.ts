@@ -131,6 +131,8 @@ export async function replaceDocument(next: {
     maskVersion: get().maskVersion + 1,
     projectFileName: next.projectFileName ?? null,
     dirty: next.dirty ?? false,
+    // Sem imagem, a barra de status volta a mostrar 100%.
+    ...(next.entries.length === 0 ? { view: { zoom: 1, x: 0, y: 0 } } : {}),
   })
   await syncDisplay(null)
 }

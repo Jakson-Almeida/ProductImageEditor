@@ -58,6 +58,11 @@ export function SettingsDialog() {
 
 /* Modelos */
 
+/** As descrições da OpenRouter trazem links em Markdown; aqui fica só o texto. */
+function plainText(markdown: string): string {
+  return markdown.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+}
+
 function capabilityBadges(model: ImageModel): string[] {
   const badges: string[] = []
   const references = referenceRange(model)
@@ -130,8 +135,10 @@ function ModelsTab() {
     setModelEnabled(model.id, on)
     if (on) return
     // Se o modelo desligado era um padrão, passa o padrão para outro modelo habilitado.
-    const rest = settings.enabledModels.filter((id) => id !== model.id)
-    const candidates = models.filter((item) => rest.includes(item.id))
+    // Candidatos na ordem em que o usuário os habilitou.
+    const candidates = settings.enabledModels
+      .filter((id) => id !== model.id)
+      .flatMap((id) => models.find((item) => item.id === id) ?? [])
     const nextGenerate = candidates.find(canGenerate)?.id
     const nextEdit = candidates.find(canEdit)?.id
     if (settings.generateModel === model.id && nextGenerate) updateSettings({ generateModel: nextGenerate })
@@ -258,7 +265,7 @@ function ModelsTab() {
               {open && (
                 <div className="model-details">
                   <p className="mono faint">{model.id}</p>
-                  {model.description && <p className="muted">{model.description}</p>}
+                  {model.description && <p className="muted">{plainText(model.description)}</p>}
                   {info === 'loading' && <p className="faint">Consultando preços…</p>}
                   {info === 'error' && <p className="faint">Não foi possível consultar os preços.</p>}
                   {Array.isArray(info) &&

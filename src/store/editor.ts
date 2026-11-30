@@ -18,6 +18,8 @@ export interface BusyState {
 }
 
 export interface EditorState {
+  /** O projeto da última visita já foi restaurado (ou não havia nenhum). */
+  ready: boolean
   /** Nome do projeto (sem extensão). */
   docName: string
   history: HistoryState<HistoryEntry>
@@ -49,6 +51,7 @@ export const MIN_BRUSH = 2
 export const MAX_BRUSH = 400
 
 export const useEditor = create<EditorState>(() => ({
+  ready: false,
   docName: DEFAULT_DOC_NAME,
   history: emptyHistory<HistoryEntry>(),
   displayedId: null,

@@ -229,7 +229,9 @@ let persistence: Promise<void> | null = null
  * (para que um editor ainda vazio não sobrescreva o que estava salvo).
  */
 export function initPersistence(): Promise<void> {
-  persistence ??= restoreAutosave().then(startAutosave)
+  persistence ??= restoreAutosave()
+    .then(startAutosave)
+    .finally(() => useEditor.setState({ ready: true }))
   return persistence
 }
 

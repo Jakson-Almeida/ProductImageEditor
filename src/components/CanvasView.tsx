@@ -38,6 +38,7 @@ export function CanvasView() {
   const dragRef = useRef<Drag | null>(null)
 
   const hasDoc = useEditor((state) => state.history.index >= 0)
+  const ready = useEditor((state) => state.ready)
   const tool = useEditor((state) => state.tool)
   const [spaceHeld, setSpaceHeld] = useState(false)
   const [panning, setPanning] = useState(false)
@@ -239,7 +240,7 @@ export function CanvasView() {
       <canvas className="stage-canvas" ref={canvasRef} />
       <canvas className="stage-overlay" ref={overlayRef} />
 
-      {!hasDoc && (
+      {ready && !hasDoc && (
         <div className="empty-state">
           <Logo size={44} />
           <h1>Comece um projeto</h1>
