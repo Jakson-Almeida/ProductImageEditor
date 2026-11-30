@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 48" role="img" aria-label="AI Studio">
+  <defs>
+    <linearGradient id="gradient" x1="5" y1="27" x2="26" y2="6" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f52f3"/>
+      <stop offset="1" stop-color="#b877ff"/>
+    </linearGradient>
+    <mask id="cutout">
+      <rect width="32" height="32" fill="#fff"/>
+      <path d="M16 15.5 23 30H9Z" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="176" height="48" rx="10" fill="#1b1c21"/>
+  <g transform="translate(10 7) scale(1.0625)">
+    <path mask="url(#cutout)" fill="url(#gradient)" stroke="url(#gradient)" stroke-width="3.4" stroke-linejoin="round" d="M16 5.2 27.8 26H4.2Z"/>
+  </g>
+  <text x="54" y="31" fill="#e8e9ed" font-family="'Segoe UI', Inter, system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="21" font-weight="600" letter-spacing="0.2">AI Studio</text>
+</svg>
