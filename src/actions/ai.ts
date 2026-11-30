@@ -18,14 +18,23 @@ import { enumValues, pickResolution, shortModelName } from '../lib/models.ts'
 import { buildEditPrompt, buildGeneratePrompt, buildRegionPrompt } from '../lib/prompts.ts'
 import { describeReferenceLimit, referenceSlots, type AiMode } from '../lib/references.ts'
 import { getMaskCanvas, readMaskAlpha } from '../lib/selection.ts'
+import { cloneLayers } from '../lib/layers.ts'
 import { notify, selectCurrentEntry, useEditor } from '../store/editor.ts'
 import { findModel } from '../store/models.ts'
 import type { ReferenceImage } from '../store/references.ts'
 import { useSettings } from '../store/settings.ts'
 import { recordUsage, type UsageOperation } from '../store/usage.ts'
-import type { Size } from '../types/editor.ts'
+import type { Layer, Size } from '../types/editor.ts'
 import type { ImageModel, ImageRequestBody } from '../types/openrouter.ts'
 import { pushImage } from './document.ts'
+
+/** Destino de uma geração com documento aberto. */
+export type GenerateDestination = 'main' | 'layer'
+
+export interface GenerateImageOptions {
+  /** Com documento aberto: nova imagem principal ou camada sobreposta. */
+  destination?: GenerateDestination
+}
 
 /** Lado maior, em pixels, das imagens de referência enviadas aos modelos. */
 export const MAX_REFERENCE_SIDE = 2048
@@ -132,16 +141,23 @@ async function withGeneration(
 /**
  * Gera uma imagem nova a partir do texto, com o modelo e as opções escolhidos para geração.
  * As `references` do usuário vão junto, na ordem em que aparecem no painel.
+ * Com documento aberto, `destination: 'layer'` acrescenta o resultado como camada.
  */
-export async function generateImage(prompt: string, references: readonly ReferenceImage[] = []): Promise<boolean> {
+export async function generateImage(
+  prompt: string,
+  references: readonly ReferenceImage[] = [],
+  options: GenerateImageOptions = {},
+): Promise<boolean> {
   const settings = useSettings.getState()
   const modelId = settings.generateModel
   const model = findModel(modelId)
   const aspectRatio = effectiveAspect(model, settings.generateAspect)
   const name = modelLabel(modelId, model)
+  const current = selectCurrentEntry(useEditor.getState())
+  const asLayer = options.destination === 'layer' && Boolean(current)
   if (!fitsModel(references, model, name, 'generate')) return false
   return withGeneration(
-    `Gerando com ${name}`,
+    asLayer ? `Gerando camada com ${name}` : `Gerando com ${name}`,
     modelId,
     'generate',
     () =>
@@ -151,10 +167,51 @@ export async function generateImage(prompt: string, references: readonly Referen
         prompt: buildGeneratePrompt(prompt, references.length),
         references: references.map((item) => item.dataUrl),
         aspectRatio,
-        resolution: resolveResolution(model, 1024),
+        resolution: resolveResolution(model, asLayer ? Math.max(current!.width, current!.height) : 1024),
         quality: settings.quality,
       }),
     async (result, cost) => {
+      if (asLayer && current) {
+        const bitmap = await decodeImage(result.blob)
+        try {
+          let blob = result.blob
+          if (!result.mediaType.includes('png')) {
+            blob = await canvasToBlob(drawScaled(bitmap, bitmap.width, bitmap.height), 'image/png')
+          }
+          const layer: Layer = {
+            id: crypto.randomUUID(),
+            name: shorten(prompt, 32) || 'Gerada por IA',
+            blob,
+            width: bitmap.width,
+            height: bitmap.height,
+            x: Math.round((current.width - bitmap.width) / 2),
+            y: Math.round((current.height - bitmap.height) / 2),
+            visible: true,
+            opacity: 1,
+            locked: false,
+          }
+          await pushImage(
+            current.blob,
+            {
+              kind: 'generate',
+              label: `Gerar camada: ${shorten(prompt)}`,
+              prompt,
+              model: modelId,
+              cost,
+            },
+            {
+              layers: [...cloneLayers(current.layers), layer],
+              activeLayerId: layer.id,
+              baseVisible: current.baseVisible !== false,
+            },
+          )
+          notify('Imagem gerada em uma nova camada — arraste com a ferramenta Mão.', 'success')
+        } finally {
+          bitmap.close()
+        }
+        return
+      }
+
       await pushImage(result.blob, {
         kind: 'generate',
         label: `Gerar: ${shorten(prompt)}`,
