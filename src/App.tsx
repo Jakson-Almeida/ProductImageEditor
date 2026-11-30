@@ -4,16 +4,20 @@ import { BusyOverlay } from './components/BusyOverlay.tsx'
 import { CanvasView } from './components/CanvasView.tsx'
 import { GenerateDialog } from './components/GenerateDialog.tsx'
 import { AboutDialog, ShortcutsDialog } from './components/HelpDialogs.tsx'
+import { HistoryPanel } from './components/HistoryPanel.tsx'
 import { MenuBar } from './components/MenuBar.tsx'
 import { OptionsBar } from './components/OptionsBar.tsx'
 import { StatusBar } from './components/StatusBar.tsx'
 import { Toasts } from './components/Toasts.tsx'
 import { Toolbox } from './components/Toolbox.tsx'
+import { useShortcuts } from './hooks/useShortcuts.ts'
 import { useEditor } from './store/editor.ts'
 import { loadModels } from './store/models.ts'
 
 export default function App() {
   const dialog = useEditor((state) => state.dialog)
+
+  useShortcuts()
 
   useEffect(() => {
     void loadModels()
@@ -31,6 +35,7 @@ export default function App() {
         </div>
         <aside className="sidepanel">
           <AiPanel />
+          <HistoryPanel />
         </aside>
       </div>
       <StatusBar />
