@@ -9,6 +9,7 @@ import { AboutDialog, ShortcutsDialog } from './components/HelpDialogs.tsx'
 import { HistoryPanel } from './components/HistoryPanel.tsx'
 import { MenuBar } from './components/MenuBar.tsx'
 import { OptionsBar } from './components/OptionsBar.tsx'
+import { SettingsDialog } from './components/SettingsDialog.tsx'
 import { StatusBar } from './components/StatusBar.tsx'
 import { Toasts } from './components/Toasts.tsx'
 import { Toolbox } from './components/Toolbox.tsx'
@@ -45,6 +46,7 @@ export default function App() {
 
       {dialog === 'generate' && <GenerateDialog />}
       {dialog === 'export' && <ExportDialog />}
+      {dialog === 'settings' && <SettingsDialog />}
       {dialog === 'shortcuts' && <ShortcutsDialog />}
       {dialog === 'about' && <AboutDialog />}
       <Toasts />

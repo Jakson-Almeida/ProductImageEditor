@@ -8,7 +8,15 @@ import {
   saveAsCommand,
   saveCommand,
 } from './commands.ts'
-import { fitToScreen, openDialog, setZoom, zoomIn, zoomOut, type EditorState } from './store/editor.ts'
+import {
+  fitToScreen,
+  openDialog,
+  openSettings,
+  setZoom,
+  zoomIn,
+  zoomOut,
+  type EditorState,
+} from './store/editor.ts'
 import { canRedo, canUndo } from './store/history.ts'
 
 export interface MenuItem {
@@ -50,6 +58,8 @@ export function buildMenus(state: EditorState): MenuDefinition[] {
         { label: 'Selecionar tudo', shortcut: 'Ctrl+A', disabled: !hasDoc, run: selectAll },
         { label: 'Limpar seleção', shortcut: 'Ctrl+D', disabled: !state.selection, run: clearSelection },
         { label: 'Inverter seleção', shortcut: 'Ctrl+I', disabled: !hasDoc, run: invertSelection },
+        'separator',
+        { label: 'Configurações…', shortcut: 'Ctrl+,', run: () => openSettings() },
       ],
     },
     {

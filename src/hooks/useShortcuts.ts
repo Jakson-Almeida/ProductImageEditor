@@ -9,7 +9,16 @@ import {
   saveAsCommand,
   saveCommand,
 } from '../commands.ts'
-import { fitToScreen, openDialog, setBrushSize, setTool, useEditor, zoomIn, zoomOut } from '../store/editor.ts'
+import {
+  fitToScreen,
+  openDialog,
+  openSettings,
+  setBrushSize,
+  setTool,
+  useEditor,
+  zoomIn,
+  zoomOut,
+} from '../store/editor.ts'
 import { TOOLS } from '../tools.ts'
 
 function isTextField(target: EventTarget | null): boolean {
@@ -23,6 +32,7 @@ const GLOBAL_COMMANDS: Record<string, () => void> = {
   s: saveCommand,
   'shift+s': saveAsCommand,
   e: exportCommand,
+  ',': () => openSettings(),
   g: () => {
     if (!useEditor.getState().busy) openDialog('generate')
   },

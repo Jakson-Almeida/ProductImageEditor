@@ -9,6 +9,7 @@ import {
   type ModelPurpose,
 } from '../lib/modelOptions.ts'
 import { summarizePricing } from '../lib/models.ts'
+import { openSettings } from '../store/editor.ts'
 import { loadEndpoints, useModels } from '../store/models.ts'
 import { MAX_FEATHER, updateSettings, useSettings } from '../store/settings.ts'
 
@@ -19,6 +20,8 @@ interface ModelOptionsProps {
   showAspect?: boolean
   /** Mostra a suavização da borda (só faz sentido ao editar uma região). */
   showFeather?: boolean
+  /** Mostra o atalho para a tela de configurações dos modelos. */
+  showManage?: boolean
 }
 
 function SelectField(props: { label: string; value: string; choices: Choice[]; onChange: (value: string) => void }) {
@@ -37,7 +40,12 @@ function SelectField(props: { label: string; value: string; choices: Choice[]; o
 }
 
 /** Modelo e parâmetros de geração. Só aparecem os parâmetros que o modelo escolhido aceita. */
-export function ModelOptions({ purpose, showAspect = false, showFeather = false }: ModelOptionsProps) {
+export function ModelOptions({
+  purpose,
+  showAspect = false,
+  showFeather = false,
+  showManage = false,
+}: ModelOptionsProps) {
   const settings = useSettings()
   const models = useModels((state) => state.models)
   const modelId = purpose === 'generate' ? settings.generateModel : settings.editModel
@@ -66,7 +74,17 @@ export function ModelOptions({ purpose, showAspect = false, showFeather = false 
         choices={modelChoices(models, settings.enabledModels, purpose, modelId)}
         onChange={(value) => updateSettings(purpose === 'generate' ? { generateModel: value } : { editModel: value })}
       />
-      {price && <p className="model-price faint">{price}</p>}
+      {(price || showManage) && (
+        <p className="model-price faint">
+          {price}
+          {price && showManage && ' · '}
+          {showManage && (
+            <button type="button" className="link" onClick={() => openSettings('models')}>
+              Gerenciar modelos
+            </button>
+          )}
+        </p>
+      )}
 
       {(aspects.length > 0 || resolutions.length > 0 || qualities.length > 0) && (
         <div className="model-options-grid">

@@ -1,13 +1,17 @@
+import { CircleDollarSign, Settings } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { formatUsd } from '../lib/models.ts'
 import { buildMenus } from '../menus.ts'
-import { DEFAULT_DOC_NAME, useEditor } from '../store/editor.ts'
+import { DEFAULT_DOC_NAME, openSettings, useEditor } from '../store/editor.ts'
+import { useUsage } from '../store/usage.ts'
 import { Logo } from './Logo.tsx'
 
 export function MenuBar() {
   const [openIndex, setOpenIndex] = useState<number | null>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const docName = useEditor((state) => state.docName)
+  const spent = useUsage((state) => state.records.reduce((total, record) => total + (record.cost ?? 0), 0))
   // Reavalia os itens (habilitado/desabilitado) quando muda algo de que eles dependem.
   useEditor(useShallow((state) => [state.history, state.selection, state.busy, state.dirty]))
   const menus = buildMenus(useEditor.getState()).filter((menu) => menu.items.length > 0)
@@ -94,6 +98,25 @@ export function MenuBar() {
           if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
         }}
       />
+
+      <button
+        type="button"
+        className="btn btn-ghost spend"
+        title="Custo das gerações feitas neste navegador. Clique para ver os detalhes."
+        onClick={() => openSettings('usage')}
+      >
+        <CircleDollarSign size={15} />
+        <span className="num">{formatUsd(spent)}</span>
+      </button>
+      <button
+        type="button"
+        className="icon-btn"
+        title="Configurações (Ctrl+,)"
+        aria-label="Configurações"
+        onClick={() => openSettings()}
+      >
+        <Settings size={17} />
+      </button>
     </header>
   )
 }

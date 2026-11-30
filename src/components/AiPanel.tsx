@@ -115,6 +115,7 @@ export function AiPanel() {
               purpose={mode === 'generate' ? 'generate' : 'edit'}
               showAspect={mode === 'generate'}
               showFeather={mode !== 'generate'}
+              showManage
             />
           </div>
         )}
