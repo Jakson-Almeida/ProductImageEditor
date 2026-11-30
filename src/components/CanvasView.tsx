@@ -1,12 +1,30 @@
 import { ImagePlus } from 'lucide-react'
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  finishGesture,
+  gesturePreview,
+  modeFromModifiers,
+  startGesture,
+  updateGesture,
+  type Gesture,
+} from '../canvas/gesture.ts'
 import { StageRenderer } from '../canvas/stageRenderer.ts'
 import { openDroppedFile, openImageCommand } from '../commands.ts'
+import { screenToDoc } from '../lib/view.ts'
 import { getDocSize, panBy, setViewport, setZoom, useEditor, zoomIn, zoomOut } from '../store/editor.ts'
 import type { Point } from '../types/editor.ts'
 import { Logo } from './Logo.tsx'
 
-type Drag = { kind: 'pan'; x: number; y: number }
+type Drag = { kind: 'pan'; x: number; y: number } | { kind: 'select'; gesture: Gesture }
+
+/** Mantém o arrasto recebendo eventos mesmo com o ponteiro fora da área de trabalho. */
+function capturePointer(element: HTMLElement, pointerId: number) {
+  try {
+    element.setPointerCapture(pointerId)
+  } catch {
+    // O ponteiro já foi solto (ou o evento é sintético): o arrasto segue sem captura.
+  }
+}
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest('input, textarea, select, button, [contenteditable]') !== null
@@ -15,6 +33,8 @@ function isTyping(target: EventTarget | null): boolean {
 export function CanvasView() {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const overlayRef = useRef<HTMLCanvasElement>(null)
+  const rendererRef = useRef<StageRenderer | null>(null)
   const dragRef = useRef<Drag | null>(null)
 
   const hasDoc = useEditor((state) => state.history.index >= 0)
@@ -29,8 +49,12 @@ export function CanvasView() {
   }
 
   useEffect(() => {
-    const renderer = new StageRenderer(canvasRef.current!)
-    return () => renderer.dispose()
+    const renderer = new StageRenderer(canvasRef.current!, overlayRef.current!)
+    rendererRef.current = renderer
+    return () => {
+      renderer.dispose()
+      rendererRef.current = null
+    }
   }, [])
 
   useEffect(() => {
@@ -88,16 +112,19 @@ export function CanvasView() {
   }, [])
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!getDocSize() || dragRef.current) return
+    const doc = getDocSize()
+    if (!doc || dragRef.current) return
     const stage = stageRef.current!
     stage.focus({ preventScroll: true })
     const point = localPoint(event)
+    // Lido direto do estado: a ferramenta pode ter mudado depois da última renderização.
+    const { view, brushSize, tool } = useEditor.getState()
 
     const wantsPan = event.button === 1 || (event.button === 0 && (spaceHeld || tool === 'hand'))
     if (wantsPan) {
       event.preventDefault()
       dragRef.current = { kind: 'pan', x: event.clientX, y: event.clientY }
-      stage.setPointerCapture(event.pointerId)
+      capturePointer(stage, event.pointerId)
       setPanning(true)
       return
     }
@@ -106,25 +133,74 @@ export function CanvasView() {
     if (tool === 'zoom') {
       if (event.altKey) zoomOut(point)
       else zoomIn(point)
+      return
+    }
+
+    const gesture = startGesture(tool, screenToDoc(view, point), modeFromModifiers(event), brushSize, doc)
+    if (!gesture) return
+    dragRef.current = { kind: 'select', gesture }
+    capturePointer(stage, event.pointerId)
+    const renderer = rendererRef.current
+    if (renderer) {
+      renderer.preview = gesturePreview(gesture, doc)
+      if (gesture.kind === 'stroke') renderer.maskPainted()
+      else renderer.invalidateOverlay()
     }
   }
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current
+    const renderer = rendererRef.current
+
     if (drag?.kind === 'pan') {
       panBy(event.clientX - drag.x, event.clientY - drag.y)
       drag.x = event.clientX
       drag.y = event.clientY
+    } else if (drag?.kind === 'select') {
+      const doc = getDocSize()
+      if (doc) {
+        const { view, brushSize } = useEditor.getState()
+        // Os eventos agrupados pelo navegador deixam o traço do pincel mais suave.
+        const samples = event.nativeEvent.getCoalescedEvents?.() ?? []
+        for (const sample of samples.length > 0 ? samples : [event.nativeEvent]) {
+          updateGesture(drag.gesture, screenToDoc(view, localPoint(sample)), brushSize)
+        }
+        if (renderer) {
+          renderer.preview = gesturePreview(drag.gesture, doc)
+          if (drag.gesture.kind === 'stroke') renderer.maskPainted()
+        }
+      }
+    }
+
+    if (renderer) {
+      renderer.brushCursor = localPoint(event)
+      renderer.invalidateOverlay()
     }
   }
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return
+    const drag = dragRef.current
+    if (!drag) return
     dragRef.current = null
-    setPanning(false)
     if (stageRef.current?.hasPointerCapture(event.pointerId)) {
       stageRef.current.releasePointerCapture(event.pointerId)
     }
+    if (drag.kind === 'pan') {
+      setPanning(false)
+      return
+    }
+    const renderer = rendererRef.current
+    if (renderer) renderer.preview = null
+    const doc = getDocSize()
+    if (doc) finishGesture(drag.gesture, doc)
+    renderer?.invalidateOverlay()
+  }
+
+  const onPointerLeave = () => {
+    const renderer = rendererRef.current
+    if (!renderer || dragRef.current) return
+    renderer.brushCursor = null
+    renderer.invalidateOverlay()
   }
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -152,6 +228,7 @@ export function CanvasView() {
       onPointerMove={onPointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onPointerLeave={onPointerLeave}
       onDragOver={(event) => {
         event.preventDefault()
         setDropping(true)
@@ -160,6 +237,7 @@ export function CanvasView() {
       onDrop={onDrop}
     >
       <canvas className="stage-canvas" ref={canvasRef} />
+      <canvas className="stage-overlay" ref={overlayRef} />
 
       {!hasDoc && (
         <div className="empty-state">
