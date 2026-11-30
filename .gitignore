@@ -1,1 +1,21 @@
+# Segredos
 .env
+.env.*
+!.env.example
+
+# Dependências e build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Logs e caches
+*.log
+.vite/
+coverage/
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
