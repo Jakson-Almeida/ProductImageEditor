@@ -55,6 +55,8 @@ export interface HistoryEntry {
   cost?: number
   /** Camadas acima da imagem principal, de baixo para cima. */
   layers?: Layer[]
+  /** Se a imagem principal está visível (padrão true). */
+  baseVisible?: boolean
 }
 
 /** Zoom e posição da imagem na área de trabalho (em pixels de tela). */

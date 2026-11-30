@@ -13,6 +13,7 @@ import {
 import { useEffect, useState, type DragEvent } from 'react'
 import {
   deleteLayer,
+  duplicateBaseLayer,
   duplicateLayer,
   flattenLayers,
   renameLayer,
@@ -20,6 +21,7 @@ import {
   selectLayer,
   setLayerOpacity,
   shiftLayerOrder,
+  toggleBaseVisible,
   toggleLayerLocked,
   toggleLayerVisible,
 } from '../actions/layers.ts'
@@ -273,11 +275,24 @@ export function LayersPanel() {
         <li>
           <button
             type="button"
-            className={`layer-item layer-base${activeLayerId === null ? ' current' : ''}`}
+            className={`layer-item layer-base${activeLayerId === null ? ' current' : ''}${entry.baseVisible === false ? ' hidden-layer' : ''}`}
             aria-current={activeLayerId === null ? 'true' : undefined}
             onClick={() => selectLayer(null)}
           >
-            <span className="layer-thumb layer-thumb-base" aria-hidden />
+            <LayerThumb
+              layer={{
+                id: entry.id,
+                name: 'Imagem principal',
+                blob: entry.blob,
+                width: entry.width,
+                height: entry.height,
+                x: 0,
+                y: 0,
+                visible: entry.baseVisible !== false,
+                opacity: 1,
+                locked: true,
+              }}
+            />
             <span className="layer-text">
               <span className="layer-label">Imagem principal</span>
               <span className="layer-meta faint num">
@@ -285,6 +300,35 @@ export function LayersPanel() {
               </span>
             </span>
           </button>
+          <div className="layer-actions">
+            <button
+              type="button"
+              className="icon-btn layer-action"
+              title={entry.baseVisible === false ? 'Mostrar' : 'Ocultar'}
+              aria-label={entry.baseVisible === false ? 'Mostrar imagem principal' : 'Ocultar imagem principal'}
+              onClick={() => void toggleBaseVisible()}
+            >
+              {entry.baseVisible === false ? <EyeOff size={14} /> : <Eye size={14} />}
+            </button>
+            <button
+              type="button"
+              className="icon-btn layer-action"
+              title="Duplicar como camada"
+              aria-label="Duplicar imagem principal"
+              onClick={() => void duplicateBaseLayer()}
+            >
+              <Copy size={14} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn layer-action"
+              title="A imagem principal não pode ser excluída"
+              aria-label="Excluir imagem principal (indisponível)"
+              disabled
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
         </li>
       </ul>
 

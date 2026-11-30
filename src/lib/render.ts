@@ -59,7 +59,9 @@ export function renderScene(canvas: HTMLCanvasElement, state: EditorState, selec
   // Ampliando bastante, mostra os pixels nítidos em vez de borrados.
   context.imageSmoothingEnabled = view.zoom < 4
   context.imageSmoothingQuality = view.zoom < 1 ? 'high' : 'low'
-  context.drawImage(bitmap, x, y, width, height)
+  if (entry.baseVisible !== false) {
+    context.drawImage(bitmap, x, y, width, height)
+  }
 
   for (const layer of entry.layers ?? []) {
     if (!layer.visible) continue

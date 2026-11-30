@@ -64,6 +64,8 @@ export interface PushImageOptions {
   layers?: Layer[] | 'keep' | 'clear'
   /** Qual camada fica selecionada depois. */
   activeLayerId?: string | null
+  /** Visibilidade da imagem principal; por omissão herda (ou true em open/generate). */
+  baseVisible?: boolean
 }
 
 function resolveLayers(option: PushImageOptions['layers']): Layer[] | undefined {
@@ -74,6 +76,13 @@ function resolveLayers(option: PushImageOptions['layers']): Layer[] | undefined 
   return kept.length > 0 ? kept : undefined
 }
 
+function resolveBaseVisible(meta: EntryMeta, option: boolean | undefined): boolean | undefined {
+  if (typeof option === 'boolean') return option ? undefined : false
+  if (meta.kind === 'open' || meta.kind === 'generate') return undefined
+  const current = selectCurrentEntry(get())
+  return current?.baseVisible === false ? false : undefined
+}
+
 /** Acrescenta um novo estado da imagem ao histórico e passa a exibi-lo. */
 export async function pushImage(
   blob: Blob,
@@ -82,6 +91,7 @@ export async function pushImage(
 ): Promise<HistoryEntry> {
   const bitmap = await decodeImage(blob)
   const layers = resolveLayers(options.layers ?? (meta.kind === 'open' || meta.kind === 'generate' ? 'clear' : 'keep'))
+  const baseVisible = resolveBaseVisible(meta, options.baseVisible)
   const entry: HistoryEntry = {
     ...meta,
     id: crypto.randomUUID(),
@@ -91,8 +101,9 @@ export async function pushImage(
     thumb: makeThumbnail(bitmap, bitmap),
     createdAt: Date.now(),
     layers,
+    ...(baseVisible === false ? { baseVisible: false } : {}),
   }
-  if (layers?.length) entry.thumb = await thumbnailForEntry(entry)
+  if (layers?.length || baseVisible === false) entry.thumb = await thumbnailForEntry(entry)
   cacheBitmap(entry.id, bitmap)
   for (const layer of layers ?? []) await getBitmap(layer)
 
@@ -124,12 +135,18 @@ export async function pushImage(
  * Atualiza só as camadas do estado atual (movimentação, visibilidade, exclusão),
  * gerando um novo ponto no histórico com a mesma imagem principal.
  */
-export async function pushLayerChange(layers: Layer[], label: string, activeLayerId?: string | null) {
+export async function pushLayerChange(
+  layers: Layer[],
+  label: string,
+  activeLayerId?: string | null,
+  options: Pick<PushImageOptions, 'baseVisible'> = {},
+) {
   const current = selectCurrentEntry(get())
   if (!current) return
   await pushImage(current.blob, { kind: 'layer', label }, {
     layers,
     activeLayerId: activeLayerId === undefined ? get().activeLayerId : activeLayerId,
+    ...options,
   })
 }
 

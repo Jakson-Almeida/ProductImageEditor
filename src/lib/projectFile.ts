@@ -53,6 +53,7 @@ export interface ProjectImage {
   mediaType: string
   bytes: Uint8Array
   layers?: ProjectLayer[]
+  baseVisible?: boolean
 }
 
 export interface ProjectData {
@@ -92,6 +93,7 @@ interface ManifestEntry {
   mediaType: string
   file: string
   layers?: ManifestLayer[]
+  baseVisible?: boolean
 }
 
 interface Manifest {
@@ -150,6 +152,7 @@ export function packProject(data: ProjectData): Uint8Array {
       mediaType: entry.mediaType,
       file,
       ...(layers && layers.length > 0 ? { layers } : {}),
+      ...(entry.baseVisible === false ? { baseVisible: false } : {}),
     }
   })
   if (data.selection) files[SELECTION_FILE] = [data.selection, { level: 0 }]
@@ -266,6 +269,7 @@ export function unpackProject(bytes: Uint8Array): ProjectData {
       mediaType: optionalString(raw.mediaType) ?? 'image/png',
       bytes: image,
       layers: unpackLayers(raw.layers, files, number),
+      ...(raw.baseVisible === false ? { baseVisible: false as const } : {}),
     }
   })
 

@@ -28,6 +28,40 @@ export async function toggleLayerVisible(id: string) {
   await pushLayerChange(layers, layer.visible ? `Ocultar camada: ${layer.name}` : `Mostrar camada: ${layer.name}`, id)
 }
 
+/** Mostra ou oculta a imagem principal (não pode ser excluída). */
+export async function toggleBaseVisible() {
+  const entry = selectCurrentEntry(get())
+  if (!entry) return
+  const nextVisible = entry.baseVisible === false
+  await pushLayerChange(
+    cloneLayers(entry.layers),
+    nextVisible ? 'Mostrar imagem principal' : 'Ocultar imagem principal',
+    null,
+    { baseVisible: nextVisible },
+  )
+}
+
+/** Duplica a imagem principal como uma nova camada sobreposta. */
+export async function duplicateBaseLayer() {
+  const entry = selectCurrentEntry(get())
+  if (!entry) return
+  const copy = normalizeLayer({
+    id: crypto.randomUUID(),
+    name: 'Imagem principal cópia',
+    blob: entry.blob,
+    width: entry.width,
+    height: entry.height,
+    x: 0,
+    y: 0,
+    visible: true,
+    opacity: 1,
+    locked: false,
+  })
+  const layers = [...cloneLayers(entry.layers), copy]
+  await pushLayerChange(layers, 'Duplicar imagem principal', copy.id)
+  notify('Imagem principal duplicada como camada.')
+}
+
 export async function toggleLayerLocked(id: string) {
   const entry = selectCurrentEntry(get())
   const layer = findLayer(entry?.layers, id)
@@ -114,8 +148,14 @@ export async function reorderLayerByIndex(fromIndex: number, toIndex: number) {
 export async function flattenLayers() {
   const entry = selectCurrentEntry(get())
   if (!entry) return
-  if (!entry.layers?.some((layer) => layer.visible)) {
+  const baseVisible = entry.baseVisible !== false
+  const hasVisibleOverlay = entry.layers?.some((layer) => layer.visible)
+  if (!baseVisible && !hasVisibleOverlay) {
     notify('Não há camadas visíveis para mesclar.')
+    return
+  }
+  if (baseVisible && !hasVisibleOverlay) {
+    notify('Não há camadas sobrepostas para mesclar.')
     return
   }
   const canvas = await flattenEntry(entry)

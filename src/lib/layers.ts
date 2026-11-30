@@ -106,11 +106,13 @@ export async function compositeCutoutOnBase(
 export async function flattenEntry(entry: HistoryEntry): Promise<HTMLCanvasElement> {
   const canvas = makeCanvas(entry.width, entry.height)
   const context = context2d(canvas)
-  const base = await decodeImage(entry.blob)
-  try {
-    context.drawImage(base, 0, 0)
-  } finally {
-    base.close()
+  if (entry.baseVisible !== false) {
+    const base = await decodeImage(entry.blob)
+    try {
+      context.drawImage(base, 0, 0)
+    } finally {
+      base.close()
+    }
   }
   for (const layer of entry.layers ?? []) {
     if (!layer.visible) continue
@@ -127,8 +129,11 @@ export async function flattenEntry(entry: HistoryEntry): Promise<HTMLCanvasEleme
   return canvas
 }
 
-export async function thumbnailForEntry(entry: Pick<HistoryEntry, 'blob' | 'width' | 'height' | 'layers'>): Promise<string> {
-  if (!entry.layers?.some((layer) => layer.visible)) {
+export async function thumbnailForEntry(
+  entry: Pick<HistoryEntry, 'blob' | 'width' | 'height' | 'layers' | 'baseVisible'>,
+): Promise<string> {
+  const hasVisibleOverlay = entry.layers?.some((layer) => layer.visible)
+  if (entry.baseVisible !== false && !hasVisibleOverlay) {
     const bitmap = await decodeImage(entry.blob)
     try {
       return makeThumbnail(bitmap, { width: entry.width, height: entry.height })
