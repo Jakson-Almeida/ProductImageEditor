@@ -1,7 +1,13 @@
 import { LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { cancelGeneration } from '../actions/ai.ts'
+import { cancelRemoveBackground } from '../actions/rembg.ts'
 import { useEditor } from '../store/editor.ts'
+
+function cancelBusy() {
+  cancelGeneration()
+  cancelRemoveBackground()
+}
 
 function formatElapsed(milliseconds: number): string {
   const seconds = Math.max(0, Math.floor(milliseconds / 1000))
@@ -25,9 +31,14 @@ export function BusyOverlay() {
       <LoaderCircle size={18} className="spin busy-icon" />
       <div className="busy-text">
         <strong>{busy.label}</strong>
-        <span className="muted num">{formatElapsed(now - busy.startedAt)} · pode levar um ou dois minutos</span>
+        <span className="muted num">
+          {formatElapsed(now - busy.startedAt)}
+          {busy.label.toLowerCase().includes('fundo')
+            ? ' · costuma levar poucos segundos'
+            : ' · pode levar um ou dois minutos'}
+        </span>
       </div>
-      <button type="button" className="btn" onClick={cancelGeneration}>
+      <button type="button" className="btn" onClick={cancelBusy}>
         Cancelar
       </button>
     </div>

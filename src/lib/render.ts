@@ -1,4 +1,4 @@
-import { selectDocSize, type EditorState } from '../store/editor.ts'
+import { selectCurrentEntry, selectDocSize, type EditorState } from '../store/editor.ts'
 import { context2d, makeCanvas, peekBitmap } from './image.ts'
 
 let checker: HTMLCanvasElement | null = null
@@ -32,8 +32,9 @@ export function renderScene(canvas: HTMLCanvasElement, state: EditorState, selec
   context.clearRect(0, 0, pixelWidth, pixelHeight)
 
   const doc = selectDocSize(state)
+  const entry = selectCurrentEntry(state)
   const bitmap = peekBitmap(state.displayedId)
-  if (!doc || !bitmap) return
+  if (!doc || !bitmap || !entry) return
 
   context.setTransform(ratio, 0, 0, ratio, 0, 0)
   const x = view.x
@@ -59,6 +60,27 @@ export function renderScene(canvas: HTMLCanvasElement, state: EditorState, selec
   context.imageSmoothingEnabled = view.zoom < 4
   context.imageSmoothingQuality = view.zoom < 1 ? 'high' : 'low'
   context.drawImage(bitmap, x, y, width, height)
+
+  for (const layer of entry.layers ?? []) {
+    if (!layer.visible) continue
+    const layerBitmap = peekBitmap(layer.id)
+    if (!layerBitmap) continue
+    const drag = state.layerDrag?.id === layer.id ? state.layerDrag : null
+    const lx = x + (layer.x + (drag?.dx ?? 0)) * view.zoom
+    const ly = y + (layer.y + (drag?.dy ?? 0)) * view.zoom
+    const lw = layer.width * view.zoom
+    const lh = layer.height * view.zoom
+    context.drawImage(layerBitmap, lx, ly, lw, lh)
+
+    if (state.activeLayerId === layer.id) {
+      context.save()
+      context.strokeStyle = 'rgba(169, 170, 255, 0.95)'
+      context.lineWidth = 1
+      context.setLineDash([4, 3])
+      context.strokeRect(lx + 0.5, ly + 0.5, Math.max(0, lw - 1), Math.max(0, lh - 1))
+      context.restore()
+    }
+  }
 
   if (selectionTint) {
     context.drawImage(selectionTint, x, y, width, height)

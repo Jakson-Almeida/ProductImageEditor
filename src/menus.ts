@@ -71,6 +71,11 @@ export function buildMenus(state: EditorState): MenuDefinition[] {
           disabled: state.busy !== null,
           run: () => openDialog('generate'),
         },
+        {
+          label: 'Remover fundo…',
+          disabled: !hasDoc || state.busy !== null,
+          run: () => openDialog('rembg'),
+        },
       ],
     },
     {

@@ -65,7 +65,7 @@ describe('GET /api/health', () => {
   it('informa que a chave está configurada sem revelar o valor', async () => {
     const { request, calls } = await start(() => json({}))
     const response = await request('/api/health')
-    expect(response.body).toEqual({ ok: true, keyConfigured: true })
+    expect(response.body).toEqual({ ok: true, keyConfigured: true, replicateConfigured: false })
     expect(JSON.stringify(response.body)).not.toContain('sk-or')
     expect(calls).toHaveLength(0)
   })
@@ -326,5 +326,54 @@ describe('validateImageRequest', () => {
   it('aceita até 32 imagens de referência', () => {
     const references = new Array(32).fill({ type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } })
     expect(validateImageRequest({ model: 'a/b', prompt: 'x', input_references: references })).toHaveProperty('payload')
+  })
+})
+
+describe('POST /api/replicate/remove-bg', () => {
+  const tinyPng = 'data:image/png;base64,iVBORw0KGgo='
+
+  it('exige a chave da Replicate', async () => {
+    const { post } = await start(() => json({}), { apiKey: 'sk-or', replicateApiKey: undefined })
+    const response = await post('/api/replicate/remove-bg', { image: tinyPng })
+    expect(response.status).toBe(503)
+    expect(response.body.error.code).toBe('missing_replicate_key')
+  })
+
+  it('valida a data URL', async () => {
+    const { post } = await start(() => json({}), { apiKey: 'sk-or', replicateApiKey: 'r8_teste' })
+    const response = await post('/api/replicate/remove-bg', { image: 'http://x/y.png' })
+    expect(response.status).toBe(400)
+    expect(response.body.error.code).toBe('invalid_request')
+  })
+
+  it('remove o fundo e devolve a imagem em base64', async () => {
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47])
+    const { post, calls } = await start(
+      async (call) => {
+        if (call.url.includes('/models/lucataco/remove-bg/predictions')) {
+          return json({
+            id: 'pred_1',
+            status: 'succeeded',
+            output: 'https://replicate.test/out.png',
+          })
+        }
+        if (call.url === 'https://replicate.test/out.png') {
+          return new Response(pngBytes, { headers: { 'Content-Type': 'image/png' } })
+        }
+        return json({ error: 'unexpected' }, 500)
+      },
+      { apiKey: 'sk-or', replicateApiKey: 'r8_teste', replicateBaseUrl: 'https://replicate.test/v1' },
+    )
+
+    const response = await post('/api/replicate/remove-bg', { image: tinyPng })
+    expect(response.status).toBe(200)
+    expect(response.body).toMatchObject({
+      provider: 'replicate',
+      model: 'lucataco/remove-bg',
+      data: [{ b64_json: pngBytes.toString('base64'), media_type: 'image/png' }],
+    })
+    expect(calls[0].headers.Authorization).toBe('Bearer r8_teste')
+    expect(calls[0].headers.Prefer).toMatch(/^wait=/)
+    expect(calls[0].body).toEqual({ input: { image: tinyPng } })
   })
 })

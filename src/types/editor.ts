@@ -3,7 +3,7 @@ export type Tool = 'hand' | 'rect' | 'lasso' | 'brush' | 'eraser' | 'zoom'
 /** Como uma nova seleção se combina com a existente. */
 export type SelectionMode = 'replace' | 'add' | 'subtract'
 
-export type EntryKind = 'open' | 'generate' | 'edit' | 'region'
+export type EntryKind = 'open' | 'generate' | 'edit' | 'region' | 'rembg'
 
 export interface Size {
   width: number
@@ -20,6 +20,21 @@ export interface Point {
   y: number
 }
 
+/**
+ * Camada sobreposta à imagem principal. Coordenadas e tamanho em pixels do documento.
+ * Pode ser movida sem alterar o fundo.
+ */
+export interface Layer {
+  id: string
+  name: string
+  blob: Blob
+  width: number
+  height: number
+  x: number
+  y: number
+  visible: boolean
+}
+
 /** Um estado da imagem no histórico de edições. */
 export interface HistoryEntry {
   id: string
@@ -34,6 +49,8 @@ export interface HistoryEntry {
   prompt?: string
   model?: string
   cost?: number
+  /** Camadas acima da imagem principal, de baixo para cima. */
+  layers?: Layer[]
 }
 
 /** Zoom e posição da imagem na área de trabalho (em pixels de tela). */

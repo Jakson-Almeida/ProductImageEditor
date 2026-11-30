@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { createOpenRouter, type OpenRouterOptions, type UpstreamResponse } from './openrouter.ts'
+import { createReplicate, type ReplicateOptions } from './replicate.ts'
 
 export interface AppOptions extends OpenRouterOptions {
   /** Pasta com o build do front-end (servida quando existe). */
@@ -10,6 +11,11 @@ export interface AppOptions extends OpenRouterOptions {
   imageTimeoutMs?: number
   /** Validade do cache da lista de modelos, em milissegundos. */
   modelsCacheMs?: number
+  /** Chave da Replicate (`REPLICATE_API_KEY`). */
+  replicateApiKey?: string
+  replicateBaseUrl?: string
+  /** Tempo máximo da remoção de fundo, em milissegundos. */
+  removeBgTimeoutMs?: number
 }
 
 /** Campos de `POST /api/v1/images` que o editor pode enviar. */
@@ -90,9 +96,23 @@ export function validateImageRequest(body: unknown): { payload: Record<string, u
   return { payload }
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  )
+}
+
 export function createApp(options: AppOptions = {}) {
   const openrouter = createOpenRouter(options)
+  const replicateOptions: ReplicateOptions = {
+    apiKey: options.replicateApiKey,
+    baseUrl: options.replicateBaseUrl,
+    fetchImpl: options.fetchImpl,
+  }
+  const replicate = createReplicate(replicateOptions)
   const imageTimeoutMs = options.imageTimeoutMs ?? 600_000
+  const removeBgTimeoutMs = options.removeBgTimeoutMs ?? 180_000
   const modelsCacheMs = options.modelsCacheMs ?? 5 * 60_000
   const cache = new Map<string, CacheEntry>()
 
@@ -112,7 +132,11 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api', express.json({ limit: '50mb' }))
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, keyConfigured: openrouter.hasKey })
+    res.json({
+      ok: true,
+      keyConfigured: openrouter.hasKey,
+      replicateConfigured: replicate.hasKey,
+    })
   })
 
   app.get('/api/models', async (req, res) => {
@@ -179,6 +203,57 @@ export function createApp(options: AppOptions = {}) {
       }
     }
     relay(res, upstream)
+  })
+
+  const requireReplicate = (_req: Request, res: Response, next: NextFunction) => {
+    if (replicate.hasKey) return next()
+    sendError(
+      res,
+      503,
+      'Chave da Replicate não configurada. Defina REPLICATE_API_KEY no arquivo .env e reinicie o servidor.',
+      'missing_replicate_key',
+    )
+  }
+
+  app.post('/api/replicate/remove-bg', requireReplicate, async (req, res) => {
+    const image = isRecord(req.body) ? req.body.image : undefined
+    if (typeof image !== 'string' || !image.startsWith('data:image/')) {
+      return sendError(res, 400, 'Envie a imagem como data URL (data:image/…).', 'invalid_request')
+    }
+    if (image.length > 40_000_000) {
+      return sendError(res, 413, 'A imagem enviada é grande demais para remover o fundo.', 'payload_too_large')
+    }
+
+    const abort = new AbortController()
+    res.on('close', () => {
+      if (!res.writableEnded) abort.abort()
+    })
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(removeBgTimeoutMs)])
+
+    try {
+      const result = await replicate.removeBackground(image, signal)
+      res.json({
+        data: [{ b64_json: result.base64, media_type: result.mediaType }],
+        model: 'lucataco/remove-bg',
+        provider: 'replicate',
+      })
+    } catch (error) {
+      if (abort.signal.aborted || isAbortError(error)) return
+      const timedOut = error instanceof Error && error.name === 'TimeoutError'
+      if (timedOut) {
+        return sendError(res, 504, 'A remoção de fundo demorou demais e foi interrompida.', 'timeout')
+      }
+      const status = isRecord(error) && typeof error.status === 'number' ? error.status : 502
+      const code = isRecord(error) && typeof error.code === 'string' ? error.code : 'replicate_error'
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Não foi possível falar com a Replicate. Confira sua conexão e a chave.'
+      if (status === 401 || status === 403 || code === 'replicate_auth') {
+        return sendError(res, 401, 'Chave da Replicate inválida. Confira REPLICATE_API_KEY no arquivo .env.', code)
+      }
+      sendError(res, status >= 400 && status < 600 ? status : 502, message, code)
+    }
   })
 
   app.use('/api', (_req, res) => {

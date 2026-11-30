@@ -13,7 +13,7 @@ import {
   type ExportOptions,
 } from '../lib/exportImage.ts'
 import { formatBytes, safeFileName, saveBlobAs } from '../lib/files.ts'
-import { getBitmap } from '../lib/image.ts'
+import { flattenEntry } from '../lib/layers.ts'
 import { closeDialog, notify, notifyError, selectCurrentEntry, useEditor } from '../store/editor.ts'
 import { updateSettings, useSettings } from '../store/settings.ts'
 import type { HistoryEntry, Size } from '../types/editor.ts'
@@ -57,7 +57,8 @@ function ExportForm({ entry }: { entry: HistoryEntry }) {
     let cancelled = false
     const timer = window.setTimeout(async () => {
       try {
-        const blob = await renderExport(await getBitmap(entry), {
+        const flat = await flattenEntry(entry)
+        const blob = await renderExport(flat, {
           format,
           quality,
           width: size.width,
@@ -97,7 +98,7 @@ function ExportForm({ entry }: { entry: HistoryEntry }) {
     if (!valid || saving) return
     setSaving(true)
     try {
-      const saved = await saveBlobAs(async () => renderExport(await getBitmap(entry), options), fileName, {
+      const saved = await saveBlobAs(async () => renderExport(await flattenEntry(entry), options), fileName, {
         description: `Imagem ${info.label}`,
         accept: { [info.mime]: [`.${info.extension}`] },
       })

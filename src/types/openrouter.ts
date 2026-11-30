@@ -68,4 +68,5 @@ export interface KeyInfo {
 export interface HealthInfo {
   ok: boolean
   keyConfigured: boolean
+  replicateConfigured?: boolean
 }

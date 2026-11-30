@@ -6,7 +6,7 @@
 
 Editor de imagens com IA, feito em React. A interface lembra a de um editor tradicional (menus, ferramentas à esquerda, painéis à direita), mas o trabalho é feito por modelos de imagem: você gera uma imagem a partir de um texto, altera a imagem inteira ou só a região que selecionou.
 
-Os modelos são acessados pela [OpenRouter](https://openrouter.ai), com uma única chave de API.
+Os modelos de geração/edição são acessados pela [OpenRouter](https://openrouter.ai). A remoção de fundo usa a [Replicate](https://replicate.com) (`lucataco/remove-bg`).
 
 ![Tela do AI Studio](docs/screenshot.png)
 
@@ -16,6 +16,7 @@ Os modelos são acessados pela [OpenRouter](https://openrouter.ai), com uma úni
 - **Editar com IA**: descreva a alteração; sem seleção, a IA altera a imagem inteira.
 - **Editar só uma região**: selecione com retângulo, laço ou pincel. O resultado é recomposto sobre a imagem original, então os pixels fora da seleção ficam idênticos.
 - **Imagens de referência**: cole (`Ctrl+V`) ou arraste imagens para o prompt, inclusive estados do Histórico, para a IA usar um produto, um logo ou um estilo. O limite segue o modelo escolhido.
+- **Remover fundo**: via Replicate (`lucataco/remove-bg`), na imagem inteira ou só na seleção. O resultado pode ir para a imagem principal ou para uma **camada** sobreposta, que você move com a ferramenta Mão sem alterar o fundo.
 - **Histórico de edições**: cada imagem aberta, gerada ou editada vira um estado. `Ctrl+Z` desfaz, `Ctrl+Y` (ou `Ctrl+Shift+Z`) refaz, e o painel Histórico permite pular para qualquer estado.
 - **Salvamento automático**: o projeto é gravado no navegador a cada alteração e reaberto na próxima visita.
 - **Arquivo de projeto** (`.aistudio`): salvar, salvar como e abrir, com todo o histórico e a seleção.
@@ -36,7 +37,10 @@ Crie o arquivo `.env` na raiz do projeto (há um modelo em `.env.example`) com a
 
 ```
 OPEN_ROUTER_API_KEY=sk-or-v1-...
+REPLICATE_API_KEY=r8_...
 ```
+
+`REPLICATE_API_KEY` é opcional: sem ela, a geração pela OpenRouter continua funcionando; só a remoção de fundo fica indisponível.
 
 Inicie em modo de desenvolvimento:
 
@@ -145,10 +149,11 @@ Rotas do servidor local:
 
 | Rota | Função |
 | --- | --- |
-| `GET /api/health` | Informa se a chave está configurada. |
+| `GET /api/health` | Informa se as chaves OpenRouter e Replicate estão configuradas. |
 | `GET /api/models` | Catálogo de modelos de imagem. |
 | `GET /api/models/:autor/:modelo/endpoints` | Provedores e preços de um modelo. |
 | `POST /api/images` | Gera ou edita uma imagem. |
+| `POST /api/replicate/remove-bg` | Remove o fundo (Replicate, `lucataco/remove-bg`). |
 | `GET /api/key` | Uso e limite da chave. |
 
 ## Limitações desta versão

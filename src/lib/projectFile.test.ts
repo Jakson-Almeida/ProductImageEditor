@@ -71,6 +71,34 @@ describe('arquivo de projeto (.aistudio)', () => {
     expect([...files['images/0002.jpg']]).toEqual([255, 216, 255, 1, 2, 3])
   })
 
+  it('preserva camadas sobrepostas', () => {
+    const original = project({
+      entries: [
+        image('a', {
+          layers: [
+            {
+              id: 'layer-1',
+              name: 'Sem fundo',
+              width: 100,
+              height: 80,
+              x: 12,
+              y: 34,
+              visible: true,
+              mediaType: 'image/png',
+              bytes: new Uint8Array([1, 2, 3, 4]),
+            },
+          ],
+        }),
+      ],
+      currentIndex: 0,
+      selection: null,
+    })
+    const roundtrip = unpackProject(packProject(original))
+    expect(roundtrip.entries[0].layers).toEqual(original.entries[0].layers)
+    const files = unzipSync(packProject(original))
+    expect(files['layers/0001/01.png']).toBeTruthy()
+  })
+
   it('o manifesto identifica o formato e a versão', () => {
     const files = unzipSync(packProject(project()))
     const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']))

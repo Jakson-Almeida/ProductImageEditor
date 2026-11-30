@@ -37,10 +37,25 @@ export function isProjectFile(file: File): boolean {
 async function buildProjectBytes(): Promise<Uint8Array<ArrayBuffer>> {
   const state = useEditor.getState()
   const entries: ProjectImage[] = await Promise.all(
-    state.history.entries.map(async ({ blob, ...meta }) => ({
+    state.history.entries.map(async ({ blob, layers, ...meta }) => ({
       ...meta,
       mediaType: blob.type || 'image/png',
       bytes: new Uint8Array(await blob.arrayBuffer()),
+      layers: layers?.length
+        ? await Promise.all(
+            layers.map(async (layer) => ({
+              id: layer.id,
+              name: layer.name,
+              width: layer.width,
+              height: layer.height,
+              x: layer.x,
+              y: layer.y,
+              visible: layer.visible,
+              mediaType: layer.blob.type || 'image/png',
+              bytes: new Uint8Array(await layer.blob.arrayBuffer()),
+            })),
+          )
+        : undefined,
     })),
   )
   const selection = state.selection ? await maskToBlob() : null
@@ -109,9 +124,19 @@ function confirmDiscard(): boolean {
 export async function openProjectFile(file: File, handle: FileSystemFileHandle | null = null) {
   if (!confirmDiscard()) return
   const data = unpackProject(new Uint8Array(await file.arrayBuffer()))
-  const entries: HistoryEntry[] = data.entries.map(({ bytes, mediaType, ...meta }) => ({
+  const entries: HistoryEntry[] = data.entries.map(({ bytes, mediaType, layers, ...meta }) => ({
     ...meta,
     blob: new Blob([new Uint8Array(bytes)], { type: mediaType }),
+    layers: layers?.map((layer) => ({
+      id: layer.id,
+      name: layer.name,
+      width: layer.width,
+      height: layer.height,
+      x: layer.x,
+      y: layer.y,
+      visible: layer.visible,
+      blob: new Blob([new Uint8Array(layer.bytes)], { type: layer.mediaType }),
+    })),
   }))
   await replaceDocument({
     docName: data.name || baseName(file.name),

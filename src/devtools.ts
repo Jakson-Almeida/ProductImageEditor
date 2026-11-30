@@ -1,6 +1,8 @@
 import * as aiActions from './actions/ai.ts'
 import * as documentActions from './actions/document.ts'
+import * as layerActions from './actions/layers.ts'
 import * as projectActions from './actions/project.ts'
+import * as rembgActions from './actions/rembg.ts'
 import * as selectionActions from './actions/selection.ts'
 import * as projectFile from './lib/projectFile.ts'
 import * as selection from './lib/selection.ts'
@@ -23,6 +25,8 @@ const hooks = {
   usage,
   aiActions,
   documentActions,
+  layerActions,
+  rembgActions,
   projectActions,
   selectionActions,
   projectFile,

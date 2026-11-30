@@ -192,7 +192,7 @@ describe('requestImage', () => {
     })
     const error = await requestImage({ model: 'a/b', prompt: 'x' }).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(DOMException)
-    expect(describeApiError(error)).toBe('Geração cancelada.')
+    expect(describeApiError(error)).toBe('Operação cancelada.')
   })
 })
 

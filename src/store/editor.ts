@@ -3,7 +3,7 @@ import { fitView, stepZoom, zoomAt } from '../lib/view.ts'
 import type { Bounds, HistoryEntry, Point, Size, Tool, ViewState } from '../types/editor.ts'
 import { currentEntry, emptyHistory, type HistoryState } from './history.ts'
 
-export type DialogName = 'settings' | 'export' | 'generate' | 'shortcuts' | 'about'
+export type DialogName = 'settings' | 'export' | 'generate' | 'shortcuts' | 'about' | 'rembg'
 export type SettingsTab = 'models' | 'usage'
 
 export interface Toast {
@@ -44,6 +44,13 @@ export interface EditorState {
   /** Nome do arquivo .aistudio vinculado, quando existe. */
   projectFileName: string | null
   autosavedAt: number | null
+  /**
+   * Camada ativa para mover/ocultar. `null` = imagem principal.
+   * O id é da camada no estado atual do histórico.
+   */
+  activeLayerId: string | null
+  /** Deslocamento temporário enquanto a camada ativa é arrastada. */
+  layerDrag: { id: string; dx: number; dy: number } | null
 }
 
 export const DEFAULT_DOC_NAME = 'Sem título'
@@ -68,7 +75,17 @@ export const useEditor = create<EditorState>(() => ({
   dirty: false,
   projectFileName: null,
   autosavedAt: null,
+  activeLayerId: null,
+  layerDrag: null,
 }))
+
+export function setActiveLayer(id: string | null) {
+  set({ activeLayerId: id, layerDrag: null })
+}
+
+export function setLayerDrag(layerDrag: EditorState['layerDrag']) {
+  set({ layerDrag })
+}
 
 const get = useEditor.getState
 const set = useEditor.setState

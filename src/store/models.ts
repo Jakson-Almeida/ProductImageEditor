@@ -8,6 +8,8 @@ interface ModelsState {
   error: string | null
   /** null enquanto o servidor local ainda não respondeu. */
   keyConfigured: boolean | null
+  /** null enquanto o servidor local ainda não respondeu. */
+  replicateConfigured: boolean | null
   /** Provedores e preços por modelo, carregados sob demanda. */
   endpoints: Record<string, ModelEndpoint[] | 'loading' | 'error'>
 }
@@ -17,6 +19,7 @@ export const useModels = create<ModelsState>(() => ({
   status: 'idle',
   error: null,
   keyConfigured: null,
+  replicateConfigured: null,
   endpoints: {},
 }))
 
@@ -28,8 +31,17 @@ export async function loadModels(refresh = false) {
   if (useModels.getState().status === 'loading') return
   useModels.setState({ status: 'loading', error: null })
   try {
-    const [health, models] = await Promise.all([fetchHealth(), fetchModels(refresh)])
-    useModels.setState({ models, status: 'ready', keyConfigured: health.keyConfigured })
+    const health = await fetchHealth()
+    useModels.setState({
+      keyConfigured: health.keyConfigured,
+      replicateConfigured: health.replicateConfigured ?? false,
+    })
+    try {
+      const models = await fetchModels(refresh)
+      useModels.setState({ models, status: 'ready', error: null })
+    } catch (error) {
+      useModels.setState({ status: 'error', error: describeApiError(error) })
+    }
   } catch (error) {
     useModels.setState({ status: 'error', error: describeApiError(error) })
   }

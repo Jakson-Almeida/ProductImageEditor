@@ -13,6 +13,7 @@ const KIND_LABELS: Record<HistoryEntry['kind'], string> = {
   generate: 'Gerada por IA',
   edit: 'Edição por IA',
   region: 'Edição de região',
+  rembg: 'Fundo removido',
 }
 
 function formatTime(timestamp: number): string {

@@ -3,24 +3,37 @@ import type { EntryKind } from '../types/editor.ts'
 
 /*
  * Arquivo de projeto (.aistudio): um zip com
- *   manifest.json      nome, estado atual e a lista de estados do histórico
- *   images/0001.png    a imagem de cada estado, nos bytes originais
- *   selection.png      a máscara de seleção, quando há seleção
+ *   manifest.json           nome, estado atual e a lista de estados do histórico
+ *   images/0001.png         a imagem principal de cada estado
+ *   layers/0001/01.png      camadas sobrepostas (quando existem)
+ *   selection.png           a máscara de seleção, quando há seleção
  */
 
 export const PROJECT_EXTENSION = '.aistudio'
 export const PROJECT_FORMAT = 'ai-studio-project'
-export const PROJECT_VERSION = 1
+export const PROJECT_VERSION = 2
 
 const MANIFEST_FILE = 'manifest.json'
 const SELECTION_FILE = 'selection.png'
-const ENTRY_KINDS: readonly EntryKind[] = ['open', 'generate', 'edit', 'region']
+const ENTRY_KINDS: readonly EntryKind[] = ['open', 'generate', 'edit', 'region', 'rembg']
 
 const EXTENSIONS: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
   'image/gif': 'gif',
+}
+
+export interface ProjectLayer {
+  id: string
+  name: string
+  width: number
+  height: number
+  x: number
+  y: number
+  visible: boolean
+  mediaType: string
+  bytes: Uint8Array
 }
 
 /** Um estado do histórico com a imagem em bytes. */
@@ -37,6 +50,7 @@ export interface ProjectImage {
   cost?: number
   mediaType: string
   bytes: Uint8Array
+  layers?: ProjectLayer[]
 }
 
 export interface ProjectData {
@@ -48,8 +62,32 @@ export interface ProjectData {
   savedAt: number
 }
 
-interface ManifestEntry extends Omit<ProjectImage, 'bytes'> {
+interface ManifestLayer {
+  id: string
+  name: string
+  width: number
+  height: number
+  x: number
+  y: number
+  visible: boolean
+  mediaType: string
   file: string
+}
+
+interface ManifestEntry {
+  id: string
+  kind: EntryKind
+  label: string
+  width: number
+  height: number
+  thumb: string
+  createdAt: number
+  prompt?: string
+  model?: string
+  cost?: number
+  mediaType: string
+  file: string
+  layers?: ManifestLayer[]
 }
 
 interface Manifest {
@@ -72,12 +110,41 @@ export class ProjectFileError extends Error {
 
 export function packProject(data: ProjectData): Uint8Array {
   const files: Zippable = {}
-  const entries: ManifestEntry[] = data.entries.map(({ bytes, ...meta }, position) => {
-    const extension = EXTENSIONS[meta.mediaType] ?? 'bin'
+  const entries: ManifestEntry[] = data.entries.map((entry, position) => {
+    const extension = EXTENSIONS[entry.mediaType] ?? 'bin'
     const file = `images/${String(position + 1).padStart(4, '0')}.${extension}`
-    // As imagens já são comprimidas: guardar sem recomprimir é mais rápido e não aumenta o arquivo.
-    files[file] = [bytes, { level: 0 }]
-    return { ...meta, file }
+    files[file] = [entry.bytes, { level: 0 }]
+    const layers = entry.layers?.map((layer, layerIndex) => {
+      const layerExt = EXTENSIONS[layer.mediaType] ?? 'png'
+      const layerFile = `layers/${String(position + 1).padStart(4, '0')}/${String(layerIndex + 1).padStart(2, '0')}.${layerExt}`
+      files[layerFile] = [layer.bytes, { level: 0 }]
+      return {
+        id: layer.id,
+        name: layer.name,
+        width: layer.width,
+        height: layer.height,
+        x: layer.x,
+        y: layer.y,
+        visible: layer.visible,
+        mediaType: layer.mediaType,
+        file: layerFile,
+      }
+    })
+    return {
+      id: entry.id,
+      kind: entry.kind,
+      label: entry.label,
+      width: entry.width,
+      height: entry.height,
+      thumb: entry.thumb,
+      createdAt: entry.createdAt,
+      prompt: entry.prompt,
+      model: entry.model,
+      cost: entry.cost,
+      mediaType: entry.mediaType,
+      file,
+      ...(layers && layers.length > 0 ? { layers } : {}),
+    }
   })
   if (data.selection) files[SELECTION_FILE] = [data.selection, { level: 0 }]
 
@@ -103,8 +170,42 @@ function positiveInteger(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
 }
 
+function integerOrZero(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 0
+}
+
 function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' && value ? value : undefined
+}
+
+function unpackLayers(
+  raw: unknown,
+  files: Record<string, Uint8Array>,
+  entryNumber: number,
+): ProjectLayer[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined
+  return raw.map((item, index) => {
+    if (!isRecord(item) || typeof item.file !== 'string') {
+      throw new ProjectFileError(`O projeto está corrompido: a camada ${index + 1} do estado ${entryNumber} é inválida.`)
+    }
+    const bytes = files[item.file]
+    const width = positiveInteger(item.width)
+    const height = positiveInteger(item.height)
+    if (!bytes || !width || !height) {
+      throw new ProjectFileError(`O projeto está corrompido: falta a imagem da camada ${index + 1} do estado ${entryNumber}.`)
+    }
+    return {
+      id: optionalString(item.id) ?? `camada-${entryNumber}-${index + 1}`,
+      name: optionalString(item.name) ?? `Camada ${index + 1}`,
+      width,
+      height,
+      x: integerOrZero(item.x),
+      y: integerOrZero(item.y),
+      visible: item.visible !== false,
+      mediaType: optionalString(item.mediaType) ?? 'image/png',
+      bytes,
+    }
+  })
 }
 
 export function unpackProject(bytes: Uint8Array): ProjectData {
@@ -155,6 +256,7 @@ export function unpackProject(bytes: Uint8Array): ProjectData {
       cost: typeof raw.cost === 'number' ? raw.cost : undefined,
       mediaType: optionalString(raw.mediaType) ?? 'image/png',
       bytes: image,
+      layers: unpackLayers(raw.layers, files, number),
     }
   })
 

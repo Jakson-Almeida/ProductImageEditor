@@ -25,24 +25,30 @@ export class ApiError extends Error {
 /** Erros criados pelo próprio AI Studio, cuja mensagem já está pronta para a interface. */
 const LOCAL_ERROR_CODES = new Set([
   'missing_api_key',
+  'missing_replicate_key',
   'network',
   'empty_result',
   'upstream_unreachable',
   'timeout',
   'invalid_request',
   'payload_too_large',
+  'replicate_auth',
+  'replicate_error',
+  'replicate_failed',
 ])
 
 /** Mensagem em português para mostrar na interface. */
 export function describeApiError(error: unknown): string {
-  if (error instanceof DOMException && error.name === 'AbortError') return 'Geração cancelada.'
+  if (error instanceof DOMException && error.name === 'AbortError') return 'Operação cancelada.'
   if (!(error instanceof ApiError)) {
     return error instanceof Error && error.message ? error.message : 'Ocorreu um erro inesperado.'
   }
   if (error.code && LOCAL_ERROR_CODES.has(error.code)) return error.message
   switch (error.status) {
     case 401:
-      return 'Chave da OpenRouter inválida. Confira OPEN_ROUTER_API_KEY no arquivo .env e reinicie o servidor.'
+      return error.code === 'replicate_auth'
+        ? 'Chave da Replicate inválida. Confira REPLICATE_API_KEY no arquivo .env e reinicie o servidor.'
+        : 'Chave da OpenRouter inválida. Confira OPEN_ROUTER_API_KEY no arquivo .env e reinicie o servidor.'
     case 402:
       return error.limitSource === 'openrouter_in_flight_budget'
         ? 'Há gerações demais em andamento para o seu limite de gastos. Aguarde alguns segundos e tente de novo.'
@@ -218,5 +224,22 @@ export async function requestImage(body: ImageRequestBody, signal?: AbortSignal)
   }
   const bytes = base64ToBytes(first.b64_json)
   const mediaType = first.media_type || sniffMediaType(bytes)
+  return { blob: new Blob([bytes], { type: mediaType }), mediaType, usage: result.usage ?? {} }
+}
+
+/** Remove o fundo via Replicate (`lucataco/remove-bg`). `image` é uma data URL. */
+export async function requestRemoveBackground(image: string, signal?: AbortSignal): Promise<ImageResult> {
+  const result = await call<ImageResponse>('/api/replicate/remove-bg', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image }),
+    signal,
+  })
+  const first = result.data?.find((item) => item.b64_json)
+  if (!first?.b64_json) {
+    throw new ApiError('A remoção de fundo respondeu sem nenhuma imagem.', 502, 'empty_result')
+  }
+  const bytes = base64ToBytes(first.b64_json)
+  const mediaType = first.media_type || sniffMediaType(bytes) || 'image/png'
   return { blob: new Blob([bytes], { type: mediaType }), mediaType, usage: result.usage ?? {} }
 }

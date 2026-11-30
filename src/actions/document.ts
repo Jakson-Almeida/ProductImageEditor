@@ -1,5 +1,6 @@
 import { baseName } from '../lib/files.ts'
 import { cacheBitmap, clearBitmaps, decodeImage, dropBitmaps, getBitmap, makeThumbnail } from '../lib/image.ts'
+import { cloneLayers, thumbnailForEntry } from '../lib/layers.ts'
 import { discardMask, getMaskCanvas, prepareMask } from '../lib/selection.ts'
 import {
   DEFAULT_DOC_NAME,
@@ -10,7 +11,7 @@ import {
   useEditor,
 } from '../store/editor.ts'
 import { emptyHistory, jumpHistory, pushHistory, redoHistory, undoHistory } from '../store/history.ts'
-import type { HistoryEntry, Size } from '../types/editor.ts'
+import type { HistoryEntry, Layer, Size } from '../types/editor.ts'
 import { commitSelection } from './selection.ts'
 
 const get = useEditor.getState
@@ -32,18 +33,25 @@ function syncMaskToDoc(size: Size) {
 
 let displayToken = 0
 
+function pruneActiveLayer(layers: readonly Layer[] | undefined) {
+  const active = get().activeLayerId
+  if (active && !layers?.some((layer) => layer.id === active)) set({ activeLayerId: null })
+}
+
 /** Depois de navegar no histórico, decodifica a imagem atual e só então troca o que está na tela. */
 async function syncDisplay(previousSize: Size | null) {
   const token = ++displayToken
   const entry = selectCurrentEntry(get())
   if (!entry) {
-    set({ displayedId: null })
+    set({ displayedId: null, activeLayerId: null })
     return
   }
+  pruneActiveLayer(entry.layers)
   syncMaskToDoc(entry)
   if (!sameSize(previousSize, entry)) fitToScreen(1)
   try {
     await getBitmap(entry)
+    for (const layer of entry.layers ?? []) await getBitmap(layer)
   } catch (error) {
     notifyError(error)
     return
@@ -51,9 +59,29 @@ async function syncDisplay(previousSize: Size | null) {
   if (token === displayToken) set({ displayedId: entry.id })
 }
 
+export interface PushImageOptions {
+  /** Camadas do novo estado. Por omissão, herda as do estado atual. */
+  layers?: Layer[] | 'keep' | 'clear'
+  /** Qual camada fica selecionada depois. */
+  activeLayerId?: string | null
+}
+
+function resolveLayers(option: PushImageOptions['layers']): Layer[] | undefined {
+  if (option === 'clear') return undefined
+  if (Array.isArray(option)) return option.length > 0 ? option : undefined
+  const current = selectCurrentEntry(get())
+  const kept = cloneLayers(current?.layers)
+  return kept.length > 0 ? kept : undefined
+}
+
 /** Acrescenta um novo estado da imagem ao histórico e passa a exibi-lo. */
-export async function pushImage(blob: Blob, meta: EntryMeta): Promise<HistoryEntry> {
+export async function pushImage(
+  blob: Blob,
+  meta: EntryMeta,
+  options: PushImageOptions = {},
+): Promise<HistoryEntry> {
   const bitmap = await decodeImage(blob)
+  const layers = resolveLayers(options.layers ?? (meta.kind === 'open' || meta.kind === 'generate' ? 'clear' : 'keep'))
   const entry: HistoryEntry = {
     ...meta,
     id: crypto.randomUUID(),
@@ -62,17 +90,47 @@ export async function pushImage(blob: Blob, meta: EntryMeta): Promise<HistoryEnt
     height: bitmap.height,
     thumb: makeThumbnail(bitmap, bitmap),
     createdAt: Date.now(),
+    layers,
   }
+  if (layers?.length) entry.thumb = await thumbnailForEntry(entry)
   cacheBitmap(entry.id, bitmap)
+  for (const layer of layers ?? []) await getBitmap(layer)
 
   const previousSize = getDocSize()
   const { state: history, dropped } = pushHistory(get().history, entry)
-  dropBitmaps(dropped.map((item) => item.id))
+  // Camadas podem reaparecer em estados seguintes com o mesmo id: só libera o que não ficou.
+  const stillUsed = new Set(
+    history.entries.flatMap((item) => [item.id, ...(item.layers?.map((layer) => layer.id) ?? [])]),
+  )
+  dropBitmaps(
+    dropped
+      .flatMap((item) => [item.id, ...(item.layers?.map((layer) => layer.id) ?? [])])
+      .filter((id) => !stillUsed.has(id)),
+  )
   displayToken++
-  set({ history, displayedId: entry.id, dirty: true })
+  set({
+    history,
+    displayedId: entry.id,
+    dirty: true,
+    activeLayerId: options.activeLayerId === undefined ? get().activeLayerId : options.activeLayerId,
+  })
+  pruneActiveLayer(entry.layers)
   syncMaskToDoc(entry)
   if (!sameSize(previousSize, entry)) fitToScreen(1)
   return entry
+}
+
+/**
+ * Atualiza só as camadas do estado atual (movimentação, visibilidade, exclusão),
+ * gerando um novo ponto no histórico com a mesma imagem principal.
+ */
+export async function pushLayerChange(layers: Layer[], label: string, activeLayerId?: string | null) {
+  const current = selectCurrentEntry(get())
+  if (!current) return
+  await pushImage(current.blob, { kind: current.kind === 'rembg' ? 'rembg' : current.kind, label }, {
+    layers,
+    activeLayerId: activeLayerId === undefined ? get().activeLayerId : activeLayerId,
+  })
 }
 
 export async function openImageFile(file: File) {
@@ -83,7 +141,7 @@ export async function openImageFile(file: File) {
   const untitled = state.history.entries.length === 0 && state.docName === DEFAULT_DOC_NAME
   // Copia os bytes para a memória: o projeto não pode depender de o arquivo continuar no disco.
   const blob = new Blob([await file.arrayBuffer()], { type: file.type })
-  await pushImage(blob, { kind: 'open', label: `Abrir ${file.name || 'imagem'}` })
+  await pushImage(blob, { kind: 'open', label: `Abrir ${file.name || 'imagem'}` }, { layers: 'clear', activeLayerId: null })
   if (untitled && file.name) set({ docName: baseName(file.name) })
 }
 
@@ -131,6 +189,7 @@ export async function replaceDocument(next: {
     maskVersion: get().maskVersion + 1,
     projectFileName: next.projectFileName ?? null,
     dirty: next.dirty ?? false,
+    activeLayerId: null,
     // Sem imagem, a barra de status volta a mostrar 100%.
     ...(next.entries.length === 0 ? { view: { zoom: 1, x: 0, y: 0 } } : {}),
   })

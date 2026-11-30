@@ -9,13 +9,29 @@ import {
   type Gesture,
 } from '../canvas/gesture.ts'
 import { StageRenderer } from '../canvas/stageRenderer.ts'
+import { beginLayerDrag, endLayerDrag, updateLayerDrag } from '../actions/layers.ts'
 import { openDroppedFile, openImageCommand } from '../commands.ts'
+import { hitTestLayer } from '../lib/layers.ts'
 import { screenToDoc } from '../lib/view.ts'
-import { getDocSize, openDialog, panBy, setViewport, setZoom, useEditor, zoomIn, zoomOut } from '../store/editor.ts'
+import {
+  getDocSize,
+  openDialog,
+  panBy,
+  selectCurrentEntry,
+  setActiveLayer,
+  setViewport,
+  setZoom,
+  useEditor,
+  zoomIn,
+  zoomOut,
+} from '../store/editor.ts'
 import type { Point } from '../types/editor.ts'
 import { Logo } from './Logo.tsx'
 
-type Drag = { kind: 'pan'; x: number; y: number } | { kind: 'select'; gesture: Gesture }
+type Drag =
+  | { kind: 'pan'; x: number; y: number }
+  | { kind: 'layer'; x: number; y: number; startX: number; startY: number }
+  | { kind: 'select'; gesture: Gesture }
 
 /** Mantém o arrasto recebendo eventos mesmo com o ponteiro fora da área de trabalho. */
 function capturePointer(element: HTMLElement, pointerId: number) {
@@ -124,6 +140,27 @@ export function CanvasView() {
     const wantsPan = event.button === 1 || (event.button === 0 && (spaceHeld || tool === 'hand'))
     if (wantsPan) {
       event.preventDefault()
+      const state = useEditor.getState()
+      const entry = selectCurrentEntry(state)
+      const docPoint = screenToDoc(view, point)
+      // Com a Mão (sem Espaço), arrastar uma camada move o recorte; Espaço ou botão do meio deslocam a vista.
+      if (event.button === 0 && tool === 'hand' && !spaceHeld && entry?.layers?.length) {
+        const hit = hitTestLayer(entry.layers, docPoint)
+        if (hit) {
+          beginLayerDrag(hit.id)
+          dragRef.current = {
+            kind: 'layer',
+            x: event.clientX,
+            y: event.clientY,
+            startX: event.clientX,
+            startY: event.clientY,
+          }
+          capturePointer(stage, event.pointerId)
+          setPanning(true)
+          return
+        }
+        setActiveLayer(null)
+      }
       dragRef.current = { kind: 'pan', x: event.clientX, y: event.clientY }
       capturePointer(stage, event.pointerId)
       setPanning(true)
@@ -157,6 +194,10 @@ export function CanvasView() {
       panBy(event.clientX - drag.x, event.clientY - drag.y)
       drag.x = event.clientX
       drag.y = event.clientY
+    } else if (drag?.kind === 'layer') {
+      const { view } = useEditor.getState()
+      const zoom = Math.max(view.zoom, 0.0001)
+      updateLayerDrag((event.clientX - drag.startX) / zoom, (event.clientY - drag.startY) / zoom)
     } else if (drag?.kind === 'select') {
       const doc = getDocSize()
       if (doc) {
@@ -188,6 +229,11 @@ export function CanvasView() {
     }
     if (drag.kind === 'pan') {
       setPanning(false)
+      return
+    }
+    if (drag.kind === 'layer') {
+      setPanning(false)
+      void endLayerDrag()
       return
     }
     const renderer = rendererRef.current

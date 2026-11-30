@@ -59,7 +59,9 @@ export class StageRenderer {
         viewChanged ||
         maskChanged ||
         state.displayedId !== previous.displayedId ||
-        state.history !== previous.history
+        state.history !== previous.history ||
+        state.activeLayerId !== previous.activeLayerId ||
+        state.layerDrag !== previous.layerDrag
       ) {
         this.sceneDirty = true
         this.requestFrame()
