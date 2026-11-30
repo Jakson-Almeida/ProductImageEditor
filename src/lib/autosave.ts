@@ -32,6 +32,8 @@ interface AutosaveLayerMeta {
   x: number
   y: number
   visible: boolean
+  opacity?: number
+  locked?: boolean
 }
 
 interface AutosaveEntryMeta extends Omit<HistoryEntry, 'blob' | 'layers'> {
@@ -124,7 +126,12 @@ export async function readAutosave(): Promise<(AutosaveSnapshot & { savedAt: num
       ?.map((layer) => {
         const layerBlob = layerBlobById.get(layer.id)
         if (!layerBlob) return null
-        return { ...layer, blob: layerBlob }
+        return {
+          ...layer,
+          opacity: typeof layer.opacity === 'number' ? layer.opacity : 1,
+          locked: Boolean(layer.locked),
+          blob: layerBlob,
+        }
       })
       .filter((layer): layer is Layer => layer !== null)
     entries.push({

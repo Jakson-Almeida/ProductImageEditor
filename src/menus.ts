@@ -18,11 +18,14 @@ import {
   type EditorState,
 } from './store/editor.ts'
 import { canRedo, canUndo } from './store/history.ts'
+import { updateSettings, useSettings } from './store/settings.ts'
 
 export interface MenuItem {
   label: string
   shortcut?: string
   disabled?: boolean
+  /** Item de menu tipo interruptor (ex.: painéis). */
+  checked?: boolean
   run: () => void
 }
 
@@ -35,6 +38,7 @@ export interface MenuDefinition {
 
 export function buildMenus(state: EditorState): MenuDefinition[] {
   const hasDoc = state.history.index >= 0
+  const settings = useSettings.getState()
   return [
     {
       label: 'Arquivo',
@@ -91,6 +95,18 @@ export function buildMenus(state: EditorState): MenuDefinition[] {
         'separator',
         { label: 'Ajustar à tela', shortcut: 'Ctrl+0', disabled: !hasDoc, run: () => fitToScreen() },
         { label: 'Tamanho real (100%)', disabled: !hasDoc, run: () => setZoom(1) },
+        'separator',
+        {
+          label: 'Edição com IA',
+          checked: !settings.aiPanelCollapsed,
+          run: () => updateSettings({ aiPanelCollapsed: !useSettings.getState().aiPanelCollapsed }),
+        },
+        {
+          label: 'Histórico',
+          shortcut: 'Ctrl+Shift+H',
+          checked: settings.showHistoryPanel,
+          run: () => updateSettings({ showHistoryPanel: !useSettings.getState().showHistoryPanel }),
+        },
       ],
     },
     {

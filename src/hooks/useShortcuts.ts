@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { redo, undo } from '../actions/document.ts'
+import { nudgeActiveLayer } from '../actions/layers.ts'
 import { clearSelection, invertSelection, selectAll } from '../actions/selection.ts'
 import {
   exportCommand,
@@ -19,6 +20,7 @@ import {
   zoomIn,
   zoomOut,
 } from '../store/editor.ts'
+import { updateSettings, useSettings } from '../store/settings.ts'
 import { TOOLS } from '../tools.ts'
 
 function isTextField(target: EventTarget | null): boolean {
@@ -52,6 +54,7 @@ const EDITOR_COMMANDS: Record<string, () => void> = {
   'shift++': () => zoomIn(),
   '-': () => zoomOut(),
   '0': () => fitToScreen(),
+  'shift+h': () => updateSettings({ showHistoryPanel: !useSettings.getState().showHistoryPanel }),
 }
 
 /** Liga os atalhos de teclado do editor e a colagem de imagens (Ctrl+V). */
@@ -75,6 +78,19 @@ export function useShortcuts() {
       }
 
       if (typing || event.altKey) return
+
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        const { activeLayerId } = useEditor.getState()
+        if (activeLayerId) {
+          event.preventDefault()
+          const step = event.shiftKey ? 10 : 1
+          const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
+          const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
+          void nudgeActiveLayer(dx, dy)
+          return
+        }
+      }
+
       const tool = TOOLS.find((item) => item.shortcut.toLowerCase() === key)
       if (tool) {
         setTool(tool.id)

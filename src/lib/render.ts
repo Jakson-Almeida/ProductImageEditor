@@ -70,11 +70,18 @@ export function renderScene(canvas: HTMLCanvasElement, state: EditorState, selec
     const ly = y + (layer.y + (drag?.dy ?? 0)) * view.zoom
     const lw = layer.width * view.zoom
     const lh = layer.height * view.zoom
+    const opacity =
+      typeof layer.opacity === 'number' && Number.isFinite(layer.opacity)
+        ? Math.min(1, Math.max(0, layer.opacity))
+        : 1
+    context.save()
+    context.globalAlpha = opacity
     context.drawImage(layerBitmap, lx, ly, lw, lh)
+    context.restore()
 
     if (state.activeLayerId === layer.id) {
       context.save()
-      context.strokeStyle = 'rgba(169, 170, 255, 0.95)'
+      context.strokeStyle = layer.locked ? 'rgba(255, 180, 120, 0.95)' : 'rgba(169, 170, 255, 0.95)'
       context.lineWidth = 1
       context.setLineDash([4, 3])
       context.strokeRect(lx + 0.5, ly + 0.5, Math.max(0, lw - 1), Math.max(0, lh - 1))

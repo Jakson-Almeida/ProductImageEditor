@@ -1,4 +1,14 @@
-import { ChevronDown, ImagePlus, LoaderCircle, SlidersHorizontal, Sparkles, TriangleAlert, X } from 'lucide-react'
+import {
+  ChevronDown,
+  ImagePlus,
+  LoaderCircle,
+  PanelTopClose,
+  PanelTopOpen,
+  SlidersHorizontal,
+  Sparkles,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
 import { useRef, useState, type ClipboardEvent, type DragEvent } from 'react'
 import { editImage, generateImage } from '../actions/ai.ts'
 import { pickFiles } from '../lib/files.ts'
@@ -13,7 +23,7 @@ import {
   useReferences,
   type ReferenceSource,
 } from '../store/references.ts'
-import { useSettings } from '../store/settings.ts'
+import { updateSettings, useSettings } from '../store/settings.ts'
 import { ModelOptions } from './ModelOptions.tsx'
 
 const MODES: Record<AiMode, string> = {
@@ -42,6 +52,7 @@ export function AiPanel() {
   const busy = useEditor((state) => state.busy !== null)
   const mode: AiMode = !hasDoc ? 'generate' : hasSelection ? 'region' : 'edit'
 
+  const collapsed = useSettings((state) => state.aiPanelCollapsed)
   const modelId = useSettings((state) => (mode === 'generate' ? state.generateModel : state.editModel))
   const model = useModels((state) => state.models.find((item) => item.id === modelId))
   const status = useModels((state) => state.status)
@@ -125,18 +136,29 @@ export function AiPanel() {
 
   return (
     <section
-      className={`panel ai-panel${dropping ? ' dropping' : ''}`}
+      className={`panel ai-panel${collapsed ? ' collapsed' : ''}${dropping ? ' dropping' : ''}`}
       aria-label="Edição com IA"
-      onDragEnter={onDragEnter}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      onDragEnter={collapsed ? undefined : onDragEnter}
+      onDragOver={collapsed ? undefined : onDragOver}
+      onDragLeave={collapsed ? undefined : onDragLeave}
+      onDrop={collapsed ? undefined : onDrop}
     >
       <header className="panel-header">
         <Sparkles size={16} className="panel-icon" />
         <h2>Edição com IA</h2>
+        <button
+          type="button"
+          className="icon-btn"
+          title={collapsed ? 'Expandir edição com IA' : 'Recolher edição com IA'}
+          aria-label={collapsed ? 'Expandir edição com IA' : 'Recolher edição com IA'}
+          aria-expanded={!collapsed}
+          onClick={() => updateSettings({ aiPanelCollapsed: !collapsed })}
+        >
+          {collapsed ? <PanelTopOpen size={15} /> : <PanelTopClose size={15} />}
+        </button>
       </header>
 
+      {!collapsed ? (
       <div className="panel-body">
         {status === 'error' && (
           <div className="notice notice-error">
@@ -282,6 +304,7 @@ export function AiPanel() {
           </div>
         )}
       </div>
+      ) : null}
     </section>
   )
 }

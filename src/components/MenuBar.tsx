@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { formatUsd } from '../lib/models.ts'
 import { buildMenus } from '../menus.ts'
 import { DEFAULT_DOC_NAME, openSettings, useEditor } from '../store/editor.ts'
+import { useSettings } from '../store/settings.ts'
 import { useUsage } from '../store/usage.ts'
 import { Logo } from './Logo.tsx'
 
@@ -14,6 +15,7 @@ export function MenuBar() {
   const spent = useUsage((state) => state.records.reduce((total, record) => total + (record.cost ?? 0), 0))
   // Reavalia os itens (habilitado/desabilitado) quando muda algo de que eles dependem.
   useEditor(useShallow((state) => [state.history, state.selection, state.busy, state.dirty]))
+  useSettings(useShallow((state) => [state.aiPanelCollapsed, state.showHistoryPanel]))
   const menus = buildMenus(useEditor.getState()).filter((menu) => menu.items.length > 0)
 
   useEffect(() => {
@@ -62,8 +64,9 @@ export function MenuBar() {
                   ) : (
                     <button
                       type="button"
-                      role="menuitem"
-                      className="menu-item"
+                      role={typeof item.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem'}
+                      aria-checked={typeof item.checked === 'boolean' ? item.checked : undefined}
+                      className={`menu-item${item.checked ? ' checked' : ''}${typeof item.checked === 'boolean' ? ' toggle' : ''}`}
                       key={item.label}
                       disabled={item.disabled}
                       onClick={() => {
@@ -71,6 +74,11 @@ export function MenuBar() {
                         item.run()
                       }}
                     >
+                      {typeof item.checked === 'boolean' && (
+                        <span className="menu-check" aria-hidden>
+                          {item.checked ? '✓' : ''}
+                        </span>
+                      )}
                       <span>{item.label}</span>
                       {item.shortcut && <span className="menu-shortcut">{item.shortcut}</span>}
                     </button>

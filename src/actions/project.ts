@@ -51,6 +51,8 @@ async function buildProjectBytes(): Promise<Uint8Array<ArrayBuffer>> {
               x: layer.x,
               y: layer.y,
               visible: layer.visible,
+              opacity: layer.opacity ?? 1,
+              locked: Boolean(layer.locked),
               mediaType: layer.blob.type || 'image/png',
               bytes: new Uint8Array(await layer.blob.arrayBuffer()),
             })),
@@ -135,6 +137,8 @@ export async function openProjectFile(file: File, handle: FileSystemFileHandle |
       x: layer.x,
       y: layer.y,
       visible: layer.visible,
+      opacity: layer.opacity ?? 1,
+      locked: Boolean(layer.locked),
       blob: new Blob([new Uint8Array(layer.bytes)], { type: layer.mediaType }),
     })),
   }))

@@ -23,6 +23,10 @@ export interface SettingsState {
   /** Últimas opções usadas ao exportar. */
   exportFormat: ExportFormat
   exportQuality: number
+  /** Painel "Edição com IA" recolhido (só o cabeçalho). */
+  aiPanelCollapsed: boolean
+  /** Painel de histórico visível (desligado por padrão). */
+  showHistoryPanel: boolean
 }
 
 export const DEFAULT_SETTINGS: SettingsState = {
@@ -35,10 +39,24 @@ export const DEFAULT_SETTINGS: SettingsState = {
   feather: 12,
   exportFormat: 'png',
   exportQuality: 92,
+  aiPanelCollapsed: false,
+  showHistoryPanel: false,
 }
 
 export const useSettings = create<SettingsState>()(
-  persist(() => ({ ...DEFAULT_SETTINGS }), { name: 'ai-studio:settings', version: 1 }),
+  persist(() => ({ ...DEFAULT_SETTINGS }), {
+    name: 'ai-studio:settings',
+    version: 2,
+    migrate: (persisted) => {
+      const state = (persisted ?? {}) as Partial<SettingsState>
+      return {
+        ...DEFAULT_SETTINGS,
+        ...state,
+        aiPanelCollapsed: state.aiPanelCollapsed ?? false,
+        showHistoryPanel: state.showHistoryPanel ?? false,
+      }
+    },
+  }),
 )
 
 export function updateSettings(patch: Partial<SettingsState>) {

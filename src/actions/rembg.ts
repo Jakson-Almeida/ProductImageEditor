@@ -86,6 +86,8 @@ export async function removeBackground(options: RemoveBackgroundOptions): Promis
           x: 0,
           y: 0,
           visible: true,
+          opacity: 1,
+          locked: false,
         }
         if (options.scope === 'selection' && region) {
           layer.x = Math.round(region.x + (region.width - cutout.width) / 2)

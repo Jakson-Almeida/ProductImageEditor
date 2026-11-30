@@ -15,6 +15,7 @@ const KIND_LABELS: Record<HistoryEntry['kind'], string> = {
   region: 'Edição de região',
   rembg: 'Fundo removido',
   upscale: 'Imagem ampliada',
+  layer: 'Camadas',
 }
 
 function formatTime(timestamp: number): string {

@@ -148,15 +148,19 @@ export function CanvasView() {
         const hit = hitTestLayer(entry.layers, docPoint)
         if (hit) {
           beginLayerDrag(hit.id)
-          dragRef.current = {
-            kind: 'layer',
-            x: event.clientX,
-            y: event.clientY,
-            startX: event.clientX,
-            startY: event.clientY,
+          // Camada bloqueada só fica ativa; sem layerDrag, trata como pan da vista.
+          if (useEditor.getState().layerDrag?.id === hit.id) {
+            dragRef.current = {
+              kind: 'layer',
+              x: event.clientX,
+              y: event.clientY,
+              startX: event.clientX,
+              startY: event.clientY,
+            }
+            capturePointer(stage, event.pointerId)
+            setPanning(true)
+            return
           }
-          capturePointer(stage, event.pointerId)
-          setPanning(true)
           return
         }
         setActiveLayer(null)

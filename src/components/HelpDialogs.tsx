@@ -41,6 +41,8 @@ const SHORTCUT_GROUPS: Array<{ title: string; items: Array<[keys: string, action
       ['Ctrl ou Alt + roda do mouse', 'Zoom no ponteiro'],
       ['Roda do mouse', 'Deslocar a imagem'],
       ['Espaço + arrastar', 'Mover a imagem'],
+      ['Ctrl+Shift+H', 'Mostrar ou ocultar o histórico'],
+      ['Setas', 'Mover a camada ativa (1 px; Shift: 10 px)'],
     ],
   },
   {

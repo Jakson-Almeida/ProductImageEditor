@@ -84,6 +84,8 @@ describe('arquivo de projeto (.aistudio)', () => {
               x: 12,
               y: 34,
               visible: true,
+              opacity: 0.85,
+              locked: true,
               mediaType: 'image/png',
               bytes: new Uint8Array([1, 2, 3, 4]),
             },

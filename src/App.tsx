@@ -19,9 +19,12 @@ import { Toolbox } from './components/Toolbox.tsx'
 import { useShortcuts } from './hooks/useShortcuts.ts'
 import { useEditor } from './store/editor.ts'
 import { loadModels } from './store/models.ts'
+import { useSettings } from './store/settings.ts'
 
 export default function App() {
   const dialog = useEditor((state) => state.dialog)
+  const showHistoryPanel = useSettings((state) => state.showHistoryPanel)
+  const aiPanelCollapsed = useSettings((state) => state.aiPanelCollapsed)
 
   useShortcuts()
 
@@ -40,10 +43,12 @@ export default function App() {
           <CanvasView />
           <BusyOverlay />
         </div>
-        <aside className="sidepanel">
+        <aside
+          className={`sidepanel${aiPanelCollapsed ? ' ai-collapsed' : ''}${showHistoryPanel ? '' : ' history-hidden'}`}
+        >
           <AiPanel />
           <LayersPanel />
-          <HistoryPanel />
+          {showHistoryPanel && <HistoryPanel />}
         </aside>
       </div>
       <StatusBar />

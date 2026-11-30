@@ -1,13 +1,63 @@
 import type { Bounds, HistoryEntry, Layer, Size } from '../types/editor.ts'
 import { canvasToBlob, context2d, decodeImage, makeCanvas, makeThumbnail } from './image.ts'
 
+/** Normaliza campos opcionais de camadas antigas (sem opacity/locked). */
+export function normalizeLayer(layer: Omit<Layer, 'opacity' | 'locked'> & Partial<Pick<Layer, 'opacity' | 'locked'>>): Layer {
+  const opacity =
+    typeof layer.opacity === 'number' && Number.isFinite(layer.opacity)
+      ? Math.min(1, Math.max(0, layer.opacity))
+      : 1
+  return {
+    ...layer,
+    opacity,
+    locked: Boolean(layer.locked),
+  }
+}
+
 /** Cópia rasa da lista (os blobs continuam compartilhados). */
 export function cloneLayers(layers: readonly Layer[] | undefined): Layer[] {
-  return layers ? layers.map((layer) => ({ ...layer })) : []
+  return layers ? layers.map((layer) => normalizeLayer({ ...layer })) : []
 }
 
 export function findLayer(layers: readonly Layer[] | undefined, id: string | null | undefined): Layer | undefined {
   return id && layers ? layers.find((layer) => layer.id === id) : undefined
+}
+
+export function clampOpacity(value: number): number {
+  if (!Number.isFinite(value)) return 1
+  return Math.min(1, Math.max(0, value))
+}
+
+/**
+ * Move a camada um passo na pilha.
+ * `up` = em direção ao topo (fim do array); `down` = em direção à base.
+ */
+export function moveLayerInStack(layers: readonly Layer[], id: string, direction: 'up' | 'down'): Layer[] | null {
+  const index = layers.findIndex((layer) => layer.id === id)
+  if (index < 0) return null
+  const target = direction === 'up' ? index + 1 : index - 1
+  if (target < 0 || target >= layers.length) return null
+  const next = [...layers]
+  const [item] = next.splice(index, 1)
+  next.splice(target, 0, item)
+  return next
+}
+
+/** Reordena pelo índice do array (0 = base). */
+export function reorderLayers(layers: readonly Layer[], fromIndex: number, toIndex: number): Layer[] | null {
+  if (
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= layers.length ||
+    toIndex >= layers.length ||
+    fromIndex === toIndex
+  ) {
+    return null
+  }
+  const next = [...layers]
+  const [item] = next.splice(fromIndex, 1)
+  next.splice(toIndex, 0, item)
+  return next
 }
 
 /**
@@ -66,7 +116,10 @@ export async function flattenEntry(entry: HistoryEntry): Promise<HTMLCanvasEleme
     if (!layer.visible) continue
     const bitmap = await decodeImage(layer.blob)
     try {
+      const opacity = clampOpacity(layer.opacity ?? 1)
+      context.globalAlpha = opacity
       context.drawImage(bitmap, layer.x, layer.y, layer.width, layer.height)
+      context.globalAlpha = 1
     } finally {
       bitmap.close()
     }

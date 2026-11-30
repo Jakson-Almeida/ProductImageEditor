@@ -15,7 +15,7 @@ export const PROJECT_VERSION = 2
 
 const MANIFEST_FILE = 'manifest.json'
 const SELECTION_FILE = 'selection.png'
-const ENTRY_KINDS: readonly EntryKind[] = ['open', 'generate', 'edit', 'region', 'rembg', 'upscale']
+const ENTRY_KINDS: readonly EntryKind[] = ['open', 'generate', 'edit', 'region', 'rembg', 'upscale', 'layer']
 
 const EXTENSIONS: Record<string, string> = {
   'image/png': 'png',
@@ -32,6 +32,8 @@ export interface ProjectLayer {
   x: number
   y: number
   visible: boolean
+  opacity: number
+  locked: boolean
   mediaType: string
   bytes: Uint8Array
 }
@@ -70,6 +72,8 @@ interface ManifestLayer {
   x: number
   y: number
   visible: boolean
+  opacity?: number
+  locked?: boolean
   mediaType: string
   file: string
 }
@@ -126,6 +130,8 @@ export function packProject(data: ProjectData): Uint8Array {
         x: layer.x,
         y: layer.y,
         visible: layer.visible,
+        opacity: layer.opacity,
+        locked: layer.locked,
         mediaType: layer.mediaType,
         file: layerFile,
       }
@@ -194,6 +200,7 @@ function unpackLayers(
     if (!bytes || !width || !height) {
       throw new ProjectFileError(`O projeto está corrompido: falta a imagem da camada ${index + 1} do estado ${entryNumber}.`)
     }
+    const opacityRaw = typeof item.opacity === 'number' && Number.isFinite(item.opacity) ? item.opacity : 1
     return {
       id: optionalString(item.id) ?? `camada-${entryNumber}-${index + 1}`,
       name: optionalString(item.name) ?? `Camada ${index + 1}`,
@@ -202,6 +209,8 @@ function unpackLayers(
       x: integerOrZero(item.x),
       y: integerOrZero(item.y),
       visible: item.visible !== false,
+      opacity: Math.min(1, Math.max(0, opacityRaw)),
+      locked: item.locked === true,
       mediaType: optionalString(item.mediaType) ?? 'image/png',
       bytes,
     }
