@@ -29,7 +29,8 @@ const IMAGE_REQUEST_FIELDS = [
   'markup',
 ] as const
 
-const MAX_REFERENCES = 16
+/** Folga acima do maior limite de modelo conhecido (20); o limite real é aplicado no editor. */
+const MAX_REFERENCES = 32
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
 
 interface CacheEntry {
@@ -198,7 +199,7 @@ export function createApp(options: AppOptions = {}) {
     if (res.headersSent) return
     const info = isRecord(error) ? error : {}
     if (info.type === 'entity.too.large') {
-      return sendError(res, 413, 'As imagens enviadas são grandes demais.', 'payload_too_large')
+      return sendError(res, 413, 'As imagens enviadas passam de 50 MB no total. Remova algumas imagens de referência.', 'payload_too_large')
     }
     if (info.type === 'entity.parse.failed') {
       return sendError(res, 400, 'JSON inválido.', 'invalid_json')

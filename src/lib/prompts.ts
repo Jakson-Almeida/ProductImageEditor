@@ -19,9 +19,38 @@ export function describeRegion(region: Bounds, doc: Size): string {
   return `from ${left}% to ${right}% of the width (left to right) and from ${top}% to ${bottom}% of the height (top to bottom)`
 }
 
-export function buildEditPrompt(request: string): string {
+/**
+ * Explica as imagens de referência do usuário, que começam na posição `first`
+ * (1 = primeira imagem enviada). Na interface elas aparecem numeradas a partir de 1.
+ */
+export function describeReferences(first: number, count: number): string {
+  if (count <= 0) return ''
+  if (count === 1) {
+    return `Image ${first} is a reference supplied by the user (the user may call it "reference 1"). Use it only as the request describes, for example to bring in an object, a person, a product, a texture or a style. Never return it instead of the result.`
+  }
+  const last = first + count - 1
+  return `Images ${first} to ${last} are references supplied by the user (the user may call them "reference 1" to "reference ${count}", in that order). Use them only as the request describes, for example to bring in objects, people, products, textures or a style. Never return one of them instead of the result.`
+}
+
+/** Geração do zero: sem referências, o pedido vai como o usuário escreveu. */
+export function buildGeneratePrompt(request: string, referenceCount = 0): string {
+  if (referenceCount <= 0) return request.trim()
+  return ['Create a new image as requested below.', describeReferences(1, referenceCount), '', `Request: ${request.trim()}`].join(
+    '\n',
+  )
+}
+
+export function buildEditPrompt(request: string, referenceCount = 0): string {
+  if (referenceCount <= 0) {
+    return [
+      'Edit the provided image as requested below. Keep everything that the request does not mention unchanged, including the framing, composition and aspect ratio. Return the full edited image.',
+      '',
+      `Request: ${request.trim()}`,
+    ].join('\n')
+  }
   return [
-    'Edit the provided image as requested below. Keep everything that the request does not mention unchanged, including the framing, composition and aspect ratio. Return the full edited image.',
+    'Edit the first image as requested below. Keep everything in it that the request does not mention unchanged, including the framing, composition and aspect ratio. Return the full edited first image.',
+    describeReferences(2, referenceCount),
     '',
     `Request: ${request.trim()}`,
   ].join('\n')
@@ -31,14 +60,22 @@ export function buildEditPrompt(request: string): string {
  * Instrução para alterar só a região selecionada. Com `hasGuide`, a segunda imagem
  * enviada é uma cópia da original com a região destacada em magenta.
  */
-export function buildRegionPrompt(request: string, region: Bounds, doc: Size, hasGuide: boolean): string {
+export function buildRegionPrompt(
+  request: string,
+  region: Bounds,
+  doc: Size,
+  hasGuide: boolean,
+  referenceCount = 0,
+): string {
   const where = describeRegion(region, doc)
   const locate = hasGuide
     ? `The second image is a guide: the same picture with the area to change highlighted in translucent magenta. Use it only to locate that area, which spans roughly ${where}.`
     : `Change only one area of the image, which spans roughly ${where}.`
+  const references = describeReferences(hasGuide ? 3 : 2, referenceCount)
   return [
     'Edit the first image as requested below.',
     locate,
+    ...(references ? [references] : []),
     '',
     `Request (apply it ONLY inside that area): ${request.trim()}`,
     '',

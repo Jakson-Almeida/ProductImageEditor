@@ -15,6 +15,7 @@ Os modelos são acessados pela [OpenRouter](https://openrouter.ai), com uma úni
 - **Gerar do zero**: escreva um prompt e escolha modelo, proporção, resolução e qualidade.
 - **Editar com IA**: descreva a alteração; sem seleção, a IA altera a imagem inteira.
 - **Editar só uma região**: selecione com retângulo, laço ou pincel. O resultado é recomposto sobre a imagem original, então os pixels fora da seleção ficam idênticos.
+- **Imagens de referência**: cole (`Ctrl+V`) ou arraste imagens para o prompt, inclusive estados do Histórico, para a IA usar um produto, um logo ou um estilo. O limite segue o modelo escolhido.
 - **Histórico de edições**: cada imagem aberta, gerada ou editada vira um estado. `Ctrl+Z` desfaz, `Ctrl+Y` (ou `Ctrl+Shift+Z`) refaz, e o painel Histórico permite pular para qualquer estado.
 - **Salvamento automático**: o projeto é gravado no navegador a cada alteração e reaberto na próxima visita.
 - **Arquivo de projeto** (`.aistudio`): salvar, salvar como e abrir, com todo o histórico e a seleção.
@@ -65,6 +66,7 @@ Nesse caso, abra <http://127.0.0.1:8787>.
 1. **Comece com uma imagem.** Abra um arquivo (`Ctrl+O`), arraste-o para a área de trabalho, cole com `Ctrl+V` ou gere uma imagem em **Imagem > Gerar imagem do zero** (`Ctrl+G`).
 2. **Selecione uma região, se quiser.** Use o retângulo (`M`), o laço (`L`) ou o pincel de seleção (`B`). `Shift` soma à seleção, `Alt` subtrai e a borracha (`E`) apaga partes dela.
 3. **Descreva a alteração** no painel **Edição com IA** e clique em **Gerar** (`Ctrl+Enter`). Com seleção, só a região muda; sem seleção, a imagem inteira.
+   Para guiar a IA com outras imagens, cole-as (`Ctrl+V`) no prompt, arraste-as até ele (arquivos ou itens do Histórico) ou use o botão de imagem abaixo do texto. Elas aparecem numeradas e podem ser citadas no prompt como "referência 1", "referência 2"... Cada modelo aceita um número máximo de imagens por pedido. A imagem aberta e, na edição de região, a guia da seleção ocupam vagas desse total. Se houver referências demais, as excedentes ficam marcadas em vermelho e o botão Gerar fica bloqueado até você removê-las ou trocar de modelo. As referências ficam só na memória: não entram no projeto nem no histórico.
 4. **Ajuste o modelo e as opções** no botão ao lado de Gerar: modelo, resolução, qualidade e a suavização da borda da região.
 5. **Navegue pelo histórico** com `Ctrl+Z` e `Ctrl+Y`, ou clicando em um estado no painel Histórico.
 6. **Salve ou exporte.** `Ctrl+S` grava o projeto em um arquivo `.aistudio`; `Ctrl+E` exporta a imagem atual.

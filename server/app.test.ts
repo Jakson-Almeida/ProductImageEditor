@@ -187,7 +187,7 @@ describe('POST /api/images', () => {
       { model: 'a/b', prompt: '   ' },
       { model: '', prompt: 'x' },
       { model: 'a/b', prompt: 'x', input_references: 'foto' },
-      { model: 'a/b', prompt: 'x', input_references: new Array(17).fill({}) },
+      { model: 'a/b', prompt: 'x', input_references: new Array(33).fill({}) },
       [1, 2],
     ]
     for (const body of cases) {
@@ -323,8 +323,8 @@ describe('validateImageRequest', () => {
     })
   })
 
-  it('aceita até 16 imagens de referência', () => {
-    const references = new Array(16).fill({ type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } })
+  it('aceita até 32 imagens de referência', () => {
+    const references = new Array(32).fill({ type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } })
     expect(validateImageRequest({ model: 'a/b', prompt: 'x', input_references: references })).toHaveProperty('payload')
   })
 })

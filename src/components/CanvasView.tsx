@@ -231,6 +231,7 @@ export function CanvasView() {
       onPointerCancel={endDrag}
       onPointerLeave={onPointerLeave}
       onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return
         event.preventDefault()
         setDropping(true)
       }}

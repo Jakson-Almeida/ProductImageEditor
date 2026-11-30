@@ -2,6 +2,7 @@ import { History } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { jumpTo } from '../actions/document.ts'
 import { formatUsd, shortModelName } from '../lib/models.ts'
+import { HISTORY_DRAG_TYPE } from '../lib/references.ts'
 import { useEditor } from '../store/editor.ts'
 import { HISTORY_LIMIT } from '../store/history.ts'
 import { useModels } from '../store/models.ts'
@@ -65,7 +66,12 @@ export function HistoryPanel() {
                 ref={position === index ? currentRef : undefined}
                 className={`history-item${position === index ? ' current' : ''}${position > index ? ' undone' : ''}`}
                 aria-current={position === index ? 'step' : undefined}
-                title={entry.prompt ? `${entry.label}\n\n${entry.prompt}` : entry.label}
+                title={`${entry.prompt ? `${entry.label}\n\n${entry.prompt}` : entry.label}\n\nArraste até o prompt para usar como referência.`}
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.setData(HISTORY_DRAG_TYPE, entry.id)
+                  event.dataTransfer.effectAllowed = 'copy'
+                }}
                 onClick={() => jumpTo(position)}
               >
                 <img className="history-thumb" src={entry.thumb} alt="" draggable={false} />

@@ -95,11 +95,22 @@ export function useShortcuts() {
       openDroppedFile(file)
     }
 
+    // Um arquivo solto fora das áreas que o aceitam faria o navegador sair do editor para abri-lo.
+    const blockFileDrop = (event: DragEvent) => {
+      if (!event.dataTransfer?.types.includes('Files') || event.defaultPrevented) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'none'
+    }
+
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('paste', onPaste)
+    window.addEventListener('dragover', blockFileDrop)
+    window.addEventListener('drop', blockFileDrop)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('paste', onPaste)
+      window.removeEventListener('dragover', blockFileDrop)
+      window.removeEventListener('drop', blockFileDrop)
     }
   }, [])
 }

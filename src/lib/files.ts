@@ -1,16 +1,22 @@
 /** Abre o seletor de arquivos do navegador e devolve o arquivo escolhido (ou null se cancelado). */
-export function pickFile(accept: string): Promise<File | null> {
+export async function pickFile(accept: string): Promise<File | null> {
+  return (await pickFiles(accept, false))[0] ?? null
+}
+
+/** Como `pickFile`, mas permite escolher vários arquivos. Devolve uma lista vazia se cancelado. */
+export function pickFiles(accept: string, multiple = true): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = accept
+    input.multiple = multiple
     input.style.display = 'none'
     input.addEventListener('change', () => {
-      resolve(input.files?.[0] ?? null)
+      resolve([...(input.files ?? [])])
       input.remove()
     })
     input.addEventListener('cancel', () => {
-      resolve(null)
+      resolve([])
       input.remove()
     })
     document.body.appendChild(input)

@@ -50,6 +50,19 @@ export function drawScaled(source: CanvasImageSource, width: number, height: num
   return canvas
 }
 
+export function hasTransparency(canvas: HTMLCanvasElement): boolean {
+  const { data } = context2d(canvas).getImageData(0, 0, canvas.width, canvas.height)
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < 250) return true
+  }
+  return false
+}
+
+/** Data URL para enviar ao modelo: JPEG deixa o envio bem menor; PNG só quando há transparência. */
+export function encodeReference(canvas: HTMLCanvasElement, keepAlpha = hasTransparency(canvas)): string {
+  return keepAlpha ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.92)
+}
+
 export function makeThumbnail(source: CanvasImageSource, size: Size, maxSide = 112): string {
   const target = fitWithin(size, maxSide)
   const canvas = makeCanvas(target.width, target.height)

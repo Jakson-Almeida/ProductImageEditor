@@ -6,6 +6,7 @@ import * as projectFile from './lib/projectFile.ts'
 import * as selection from './lib/selection.ts'
 import * as editor from './store/editor.ts'
 import * as models from './store/models.ts'
+import * as references from './store/references.ts'
 import * as settings from './store/settings.ts'
 import * as usage from './store/usage.ts'
 
@@ -17,6 +18,7 @@ const hooks = {
   useEditor: editor.useEditor,
   editor,
   models,
+  references,
   settings,
   usage,
   aiActions,

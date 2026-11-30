@@ -1,14 +1,26 @@
 import { buildImageRequest, describeApiError, requestImage, type ImageResult } from '../lib/apiClient.ts'
 import { closestAspectRatio } from '../lib/aspectRatio.ts'
 import { blendWithMask } from '../lib/composite.ts'
-import { canvasToBlob, context2d, decodeImage, drawScaled, fitWithin, getBitmap, makeCanvas } from '../lib/image.ts'
+import {
+  canvasToBlob,
+  context2d,
+  decodeImage,
+  drawScaled,
+  encodeReference,
+  fitWithin,
+  getBitmap,
+  hasTransparency,
+  makeCanvas,
+} from '../lib/image.ts'
 import { featherInside } from '../lib/mask.ts'
 import { effectiveAspect } from '../lib/modelOptions.ts'
-import { enumValues, pickResolution, referenceRange, shortModelName } from '../lib/models.ts'
-import { buildEditPrompt, buildRegionPrompt } from '../lib/prompts.ts'
+import { enumValues, pickResolution, shortModelName } from '../lib/models.ts'
+import { buildEditPrompt, buildGeneratePrompt, buildRegionPrompt } from '../lib/prompts.ts'
+import { describeReferenceLimit, referenceSlots, type AiMode } from '../lib/references.ts'
 import { getMaskCanvas, readMaskAlpha } from '../lib/selection.ts'
 import { notify, selectCurrentEntry, useEditor } from '../store/editor.ts'
 import { findModel } from '../store/models.ts'
+import type { ReferenceImage } from '../store/references.ts'
 import { useSettings } from '../store/settings.ts'
 import { recordUsage, type UsageOperation } from '../store/usage.ts'
 import type { Size } from '../types/editor.ts'
@@ -30,6 +42,14 @@ function modelLabel(modelId: string, model: ImageModel | undefined): string {
   return model ? shortModelName(model) : modelId
 }
 
+/** Confere o limite do modelo antes de gastar uma chamada. */
+function fitsModel(references: readonly ReferenceImage[], model: ImageModel | undefined, name: string, mode: AiMode) {
+  const slots = referenceSlots(model, mode)
+  if (references.length <= slots.available) return true
+  notify(`${describeReferenceLimit(name, slots, mode)} Remova algumas imagens de referência.`, 'error')
+  return false
+}
+
 function shorten(text: string, max = 48): string {
   const clean = text.trim().replace(/\s+/g, ' ')
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean
@@ -40,19 +60,6 @@ function resolveResolution(model: ImageModel | undefined, longSide: number): str
   const { resolution } = useSettings.getState()
   if (resolution !== 'auto' && enumValues(model, 'resolution').includes(resolution)) return resolution
   return pickResolution(model, longSide)
-}
-
-function hasTransparency(canvas: HTMLCanvasElement): boolean {
-  const { data } = context2d(canvas).getImageData(0, 0, canvas.width, canvas.height)
-  for (let i = 3; i < data.length; i += 4) {
-    if (data[i] < 250) return true
-  }
-  return false
-}
-
-/** JPEG deixa o envio bem menor; PNG só quando a imagem tem transparência. */
-function encodeReference(canvas: HTMLCanvasElement, keepAlpha: boolean): string {
-  return keepAlpha ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.92)
 }
 
 /** Cópia da imagem com a região selecionada destacada em magenta, para o modelo localizar a área. */
@@ -122,13 +129,17 @@ async function withGeneration(
   }
 }
 
-/** Gera uma imagem nova a partir do texto, com o modelo e as opções escolhidos para geração. */
-export function generateImage(prompt: string): Promise<boolean> {
+/**
+ * Gera uma imagem nova a partir do texto, com o modelo e as opções escolhidos para geração.
+ * As `references` do usuário vão junto, na ordem em que aparecem no painel.
+ */
+export async function generateImage(prompt: string, references: readonly ReferenceImage[] = []): Promise<boolean> {
   const settings = useSettings.getState()
   const modelId = settings.generateModel
   const model = findModel(modelId)
   const aspectRatio = effectiveAspect(model, settings.generateAspect)
   const name = modelLabel(modelId, model)
+  if (!fitsModel(references, model, name, 'generate')) return false
   return withGeneration(
     `Gerando com ${name}`,
     modelId,
@@ -137,7 +148,8 @@ export function generateImage(prompt: string): Promise<boolean> {
       buildImageRequest({
         modelId,
         model,
-        prompt,
+        prompt: buildGeneratePrompt(prompt, references.length),
+        references: references.map((item) => item.dataUrl),
         aspectRatio,
         resolution: resolveResolution(model, 1024),
         quality: settings.quality,
@@ -154,8 +166,11 @@ export function generateImage(prompt: string): Promise<boolean> {
   )
 }
 
-/** Edita a imagem atual: só a região selecionada, se houver seleção, ou a imagem inteira. */
-export async function editImage(prompt: string): Promise<boolean> {
+/**
+ * Edita a imagem atual: só a região selecionada, se houver seleção, ou a imagem inteira.
+ * As `references` do usuário vão depois da imagem aberta (e da guia, na edição de região).
+ */
+export async function editImage(prompt: string, references: readonly ReferenceImage[] = []): Promise<boolean> {
   const state = useEditor.getState()
   const entry = selectCurrentEntry(state)
   if (!entry) return false
@@ -168,6 +183,9 @@ export async function editImage(prompt: string): Promise<boolean> {
   // A máscara é copiada agora: a seleção pode mudar enquanto a geração está em andamento.
   const maskAlpha = region && mask ? readMaskAlpha() : null
   const name = modelLabel(modelId, model)
+  const mode: AiMode = region ? 'region' : 'edit'
+  if (!fitsModel(references, model, name, mode)) return false
+  const slots = referenceSlots(model, mode)
 
   let base: ImageBitmap
   try {
@@ -181,20 +199,18 @@ export async function editImage(prompt: string): Promise<boolean> {
     const referenceSize = fitWithin(doc, MAX_REFERENCE_SIDE)
     const reference = drawScaled(base, referenceSize.width, referenceSize.height)
     const keepAlpha = hasTransparency(reference)
-    const references = [encodeReference(reference, keepAlpha)]
-    let fullPrompt = buildEditPrompt(prompt)
+    const images = [encodeReference(reference, keepAlpha)]
+    let fullPrompt = buildEditPrompt(prompt, references.length)
     if (region && mask && maskAlpha) {
-      // Sem a lista de modelos, assume que cabem as duas imagens.
-      const maxReferences = model ? referenceRange(model).max : 2
-      const withGuide = maxReferences >= 2
-      if (withGuide) references.push(encodeReference(buildGuide(reference, mask), false))
-      fullPrompt = buildRegionPrompt(prompt, region, doc, withGuide)
+      if (slots.guide) images.push(encodeReference(buildGuide(reference, mask), false))
+      fullPrompt = buildRegionPrompt(prompt, region, doc, slots.guide, references.length)
     }
+    images.push(...references.map((item) => item.dataUrl))
     return buildImageRequest({
       modelId,
       model,
       prompt: fullPrompt,
-      references,
+      references: images,
       aspectRatio: closestAspectRatio(doc.width, doc.height, enumValues(model, 'aspect_ratio')) ?? undefined,
       resolution: resolveResolution(model, Math.max(doc.width, doc.height)),
       quality: settings.quality,
