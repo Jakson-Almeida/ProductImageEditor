@@ -73,7 +73,9 @@ export function shortModelName(model: Pick<ImageModel, 'id' | 'name'>): string {
 /** Valores pequenos ganham mais casas decimais: US$ 12,50, US$ 0,018, US$ 0,0004. */
 export function formatUsd(value: number): string {
   const size = Math.abs(value)
-  const maximumFractionDigits = size === 0 || size >= 1 ? 2 : size >= 0.01 ? 3 : 4
+  // Replicate cobra frações de centavo; OpenRouter costuma vir em centavos/dólares.
+  const maximumFractionDigits =
+    size === 0 || size >= 1 ? 2 : size >= 0.01 ? 3 : size >= 0.001 ? 4 : 6
   return `US$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits })}`
 }
 

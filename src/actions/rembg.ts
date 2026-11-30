@@ -3,9 +3,12 @@ import { canvasToBlob, context2d, decodeImage, encodeReference, getBitmap, makeC
 import { cloneLayers, compositeCutoutOnBase, cropMaskedRegion } from '../lib/layers.ts'
 import { getMaskCanvas } from '../lib/selection.ts'
 import { notify, selectCurrentEntry, useEditor } from '../store/editor.ts'
+import { recordUsage } from '../store/usage.ts'
 import type { Layer, Size } from '../types/editor.ts'
 import { pushImage } from './document.ts'
 import { clearSelection } from './selection.ts'
+
+const REMOVE_BG_MODEL = 'lucataco/remove-bg'
 
 export type RemoveBgScope = 'image' | 'selection'
 export type RemoveBgDestination = 'main' | 'layer'
@@ -64,6 +67,8 @@ export async function removeBackground(options: RemoveBackgroundOptions): Promis
         : bitmapToCanvas(base, doc)
 
     const result = await requestRemoveBackground(encodeReference(payload, true), controller.signal)
+    const usageRecord = recordUsage(REMOVE_BG_MODEL, 'rembg', result.usage)
+    const cost = usageRecord.cost ?? undefined
     const cutout = await decodeImage(result.blob)
 
     try {
@@ -91,7 +96,8 @@ export async function removeBackground(options: RemoveBackgroundOptions): Promis
           {
             kind: 'rembg',
             label: options.scope === 'selection' ? 'Remover fundo (seleção → camada)' : 'Remover fundo (camada)',
-            model: 'lucataco/remove-bg',
+            model: REMOVE_BG_MODEL,
+            cost,
           },
           { layers: [...cloneLayers(entry.layers), layer], activeLayerId: layer.id },
         )
@@ -101,7 +107,8 @@ export async function removeBackground(options: RemoveBackgroundOptions): Promis
         await pushImage(blob, {
           kind: 'rembg',
           label: 'Remover fundo (seleção)',
-          model: 'lucataco/remove-bg',
+          model: REMOVE_BG_MODEL,
+          cost,
         })
         clearSelection()
         notify('Fundo da seleção removido na imagem principal.', 'success')
@@ -117,7 +124,7 @@ export async function removeBackground(options: RemoveBackgroundOptions): Promis
         }
         await pushImage(
           blob,
-          { kind: 'rembg', label: 'Remover fundo', model: 'lucataco/remove-bg' },
+          { kind: 'rembg', label: 'Remover fundo', model: REMOVE_BG_MODEL, cost },
           { activeLayerId: null },
         )
         notify('Fundo removido na imagem principal.', 'success')

@@ -13,12 +13,44 @@ describe('registro de uso', () => {
       at: 1_800_000_000_000,
       model: 'google/gemini-nano-banana-2.1',
       operation: 'region',
+      provider: 'openrouter',
       promptTokens: 176,
       completionTokens: 6144,
       totalTokens: 6320,
+      predictTime: null,
       cost: 0.039,
+      costEstimated: false,
     })
     expect(record.id).toBeTruthy()
+  })
+
+  it('registra operações da Replicate com tempo e custo estimado', () => {
+    const record = makeUsageRecord(
+      'lucataco/remove-bg',
+      'rembg',
+      {
+        cost: 0.00045,
+        predict_time: 2,
+        hardware: 'gpu-t4',
+        cost_estimated: true,
+        provider: 'replicate',
+      },
+      10,
+    )
+    expect(record).toMatchObject({
+      operation: 'rembg',
+      provider: 'replicate',
+      totalTokens: 0,
+      predictTime: 2,
+      cost: 0.00045,
+      costEstimated: true,
+    })
+  })
+
+  it('infere provider replicate a partir da operação upscale', () => {
+    const record = makeUsageRecord('nightmareai/real-esrgan', 'upscale', { cost: 0.001 })
+    expect(record.provider).toBe('replicate')
+    expect(record.costEstimated).toBe(true)
   })
 
   it('soma os tokens quando a API não informa o total', () => {
@@ -44,25 +76,45 @@ describe('registro de uso', () => {
     makeUsageRecord('nano', 'edit', { total_tokens: 2000, cost: 0.06 }, 2),
     makeUsageRecord('seedream', 'region', { total_tokens: 6320, cost: 0.018 }, 3),
     makeUsageRecord('sem-custo', 'generate', { total_tokens: 100 }, 4),
+    makeUsageRecord(
+      'lucataco/remove-bg',
+      'rembg',
+      { cost: 0.00045, predict_time: 2, provider: 'replicate', cost_estimated: true },
+      5,
+    ),
   ]
 
-  it('totaliza requisições, tokens e custo', () => {
+  it('totaliza requisições, tokens e custo (OpenRouter + Replicate)', () => {
     const totals = sumUsage(records)
-    expect(totals.requests).toBe(4)
+    expect(totals.requests).toBe(5)
     expect(totals.totalTokens).toBe(12067)
-    expect(totals.cost).toBeCloseTo(0.096)
+    expect(totals.cost).toBeCloseTo(0.09645)
     expect(totals.unknownCost).toBe(1)
+    expect(totals.openRouterCost).toBeCloseTo(0.096)
+    expect(totals.replicateCost).toBeCloseTo(0.00045)
   })
 
   it('totaliza um registro vazio', () => {
-    expect(sumUsage([])).toEqual({ requests: 0, totalTokens: 0, cost: 0, unknownCost: 0 })
+    expect(sumUsage([])).toEqual({
+      requests: 0,
+      totalTokens: 0,
+      cost: 0,
+      unknownCost: 0,
+      openRouterCost: 0,
+      replicateCost: 0,
+    })
   })
 
   it('agrupa por modelo, do mais caro para o mais barato', () => {
     const groups = usageByModel(records)
-    expect(groups.map((group) => group.model)).toEqual(['nano', 'seedream', 'sem-custo'])
+    expect(groups.map((group) => group.model)).toEqual([
+      'nano',
+      'seedream',
+      'lucataco/remove-bg',
+      'sem-custo',
+    ])
     expect(groups[1]).toMatchObject({ requests: 2, totalTokens: 9967 })
     expect(groups[1].cost).toBeCloseTo(0.036)
-    expect(groups[2]).toMatchObject({ requests: 1, cost: 0, unknownCost: 1 })
+    expect(groups[3]).toMatchObject({ requests: 1, cost: 0, unknownCost: 1 })
   })
 })

@@ -3,8 +3,11 @@ import { canvasToBlob, context2d, decodeImage, encodeReference, getBitmap, makeC
 import { flattenEntry } from '../lib/layers.ts'
 import { clampUpscaleScale, scaledSize, upscaleBlockedReason } from '../lib/upscale.ts'
 import { notify, selectCurrentEntry, useEditor } from '../store/editor.ts'
+import { recordUsage } from '../store/usage.ts'
 import { pushImage } from './document.ts'
 import { clearSelection } from './selection.ts'
+
+const UPSCALE_MODEL = 'nightmareai/real-esrgan'
 
 export interface UpscaleOptions {
   scale: number
@@ -68,6 +71,8 @@ export async function upscaleImage(options: UpscaleOptions): Promise<boolean> {
       { image: dataUrl, scale, faceEnhance: options.faceEnhance },
       controller.signal,
     )
+    const usageRecord = recordUsage(UPSCALE_MODEL, 'upscale', result.usage)
+    const cost = usageRecord.cost ?? undefined
 
     let blob = result.blob
     if (!result.mediaType.includes('png')) {
@@ -86,7 +91,8 @@ export async function upscaleImage(options: UpscaleOptions): Promise<boolean> {
       {
         kind: 'upscale',
         label: `Ampliar ${formatScale(scale)}`,
-        model: 'nightmareai/real-esrgan',
+        model: UPSCALE_MODEL,
+        cost,
       },
       { layers: 'clear', activeLayerId: null },
     )

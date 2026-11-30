@@ -1,3 +1,5 @@
+import { estimateReplicateCost } from './replicatePricing.ts'
+
 export const REPLICATE_BASE_URL = 'https://api.replicate.com/v1'
 
 /** Modelo padrão para remover o fundo (PNG transparente). */
@@ -24,6 +26,17 @@ export interface ReplicatePrediction {
   output?: unknown
   error?: string | null
   urls?: { get?: string; cancel?: string }
+  hardware?: string
+  metrics?: { predict_time?: number; total_time?: number }
+}
+
+/** Uso estimado a partir de predict_time × tarifa do hardware (a API não devolve USD). */
+export interface ReplicateUsage {
+  cost?: number
+  predict_time?: number
+  hardware?: string
+  cost_estimated: true
+  provider: 'replicate'
 }
 
 export interface ReplicateImageResult {
@@ -32,6 +45,7 @@ export interface ReplicateImageResult {
   mediaType: string
   predictionId: string | undefined
   model: string
+  usage: ReplicateUsage
 }
 
 export interface UpscaleInput {
@@ -237,11 +251,29 @@ export function createReplicate(options: ReplicateOptions = {}): ReplicateClient
       })
     }
     const file = await download(url, signal)
+    const predictTime =
+      isRecord(body.metrics) && typeof body.metrics.predict_time === 'number'
+        ? body.metrics.predict_time
+        : null
+    const hardware = typeof body.hardware === 'string' ? body.hardware : null
+    const estimate = estimateReplicateCost({
+      predictTimeSec: predictTime,
+      hardware,
+      model,
+    })
+    const usage: ReplicateUsage = {
+      cost_estimated: true,
+      provider: 'replicate',
+      ...(estimate.predictTime != null ? { predict_time: estimate.predictTime } : {}),
+      ...(estimate.hardware ? { hardware: estimate.hardware } : {}),
+      ...(estimate.cost != null ? { cost: estimate.cost } : {}),
+    }
     return {
       base64: file.base64,
       mediaType: file.mediaType || 'image/png',
       predictionId: body.id,
       model,
+      usage,
     }
   }
 

@@ -29,6 +29,8 @@ const OPERATION_LABELS: Record<UsageOperation, string> = {
   generate: 'Gerar',
   edit: 'Editar imagem',
   region: 'Editar região',
+  rembg: 'Remover fundo',
+  upscale: 'Ampliar',
 }
 
 const RECENT_LIMIT = 50
@@ -325,6 +327,21 @@ function formatTokens(value: number): string {
   return value.toLocaleString('pt-BR')
 }
 
+function formatPredictTime(seconds: number | null | undefined): string {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) return '—'
+  return `${seconds.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} s`
+}
+
+function formatUsageDetail(record: {
+  provider: string
+  promptTokens: number
+  completionTokens: number
+  predictTime: number | null
+}): string {
+  if (record.provider === 'replicate') return formatPredictTime(record.predictTime)
+  return `${formatTokens(record.promptTokens)} + ${formatTokens(record.completionTokens)}`
+}
+
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="stat">
@@ -411,13 +428,37 @@ function UsageTab() {
 
       <section>
         <div className="section-title">
+          <h3>Conta na Replicate</h3>
+        </div>
+        <p className="faint settings-hint">
+          A API da Replicate não expõe saldo nem fatura em dólares — só o tempo de execução (
+          <code>predict_time</code>). O custo local abaixo é estimado com as tarifas públicas de hardware (
+          <a href="https://replicate.com/pricing" target="_blank" rel="noreferrer">
+            replicate.com/pricing
+          </a>
+          ). Para o saldo real da conta, veja{' '}
+          <a href="https://replicate.com/account/billing" target="_blank" rel="noreferrer">
+            Billing
+          </a>
+          .
+        </p>
+      </section>
+
+      <section>
+        <div className="section-title">
           <h3>Gerações neste navegador</h3>
           <button
             type="button"
             className="btn btn-danger"
             disabled={records.length === 0}
             onClick={() => {
-              if (window.confirm('Apagar o registro local de gerações? Os gastos na OpenRouter não mudam.')) clearUsage()
+              if (
+                window.confirm(
+                  'Apagar o registro local de gerações? Os gastos na OpenRouter e na Replicate não mudam.',
+                )
+              ) {
+                clearUsage()
+              }
             }}
           >
             <Trash2 size={14} />
@@ -426,11 +467,21 @@ function UsageTab() {
         </div>
         <div className="stats">
           <Stat label="Requisições" value={formatTokens(totals.requests)} />
-          <Stat label="Tokens" value={formatTokens(totals.totalTokens)} />
+          <Stat label="Tokens (OpenRouter)" value={formatTokens(totals.totalTokens)} />
           <Stat
-            label="Custo"
+            label="Custo total"
             value={formatUsd(totals.cost)}
             hint={totals.unknownCost > 0 ? `${totals.unknownCost} sem custo informado` : undefined}
+          />
+          <Stat
+            label="OpenRouter"
+            value={formatUsd(totals.openRouterCost)}
+            hint="custo informado pela API"
+          />
+          <Stat
+            label="Replicate"
+            value={formatUsd(totals.replicateCost)}
+            hint="estimativa por tempo × hardware"
           />
         </div>
 
@@ -467,7 +518,7 @@ function UsageTab() {
                   <th>Data</th>
                   <th>Modelo</th>
                   <th>Operação</th>
-                  <th className="right">Tokens (entrada + saída)</th>
+                  <th className="right">Tokens / tempo</th>
                   <th className="right">Custo</th>
                 </tr>
               </thead>
@@ -476,11 +527,12 @@ function UsageTab() {
                   <tr key={record.id}>
                     <td className="num">{formatDateTime(record.at)}</td>
                     <td title={record.model}>{nameOf(record.model)}</td>
-                    <td>{OPERATION_LABELS[record.operation]}</td>
+                    <td>{OPERATION_LABELS[record.operation] ?? record.operation}</td>
+                    <td className="right num">{formatUsageDetail(record)}</td>
                     <td className="right num">
-                      {formatTokens(record.promptTokens)} + {formatTokens(record.completionTokens)}
+                      {money(record.cost)}
+                      {record.costEstimated && record.cost != null ? ' ≈' : ''}
                     </td>
-                    <td className="right num">{money(record.cost)}</td>
                   </tr>
                 ))}
               </tbody>

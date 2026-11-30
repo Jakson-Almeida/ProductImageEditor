@@ -254,6 +254,7 @@ export function createApp(options: AppOptions = {}) {
         data: [{ b64_json: result.base64, media_type: result.mediaType }],
         model: result.model,
         provider: 'replicate',
+        usage: result.usage,
       })
     } catch (error) {
       handleReplicateError(
@@ -292,6 +293,7 @@ export function createApp(options: AppOptions = {}) {
         model: result.model,
         provider: 'replicate',
         scale,
+        usage: result.usage,
       })
     } catch (error) {
       handleReplicateError(res, error, abort.signal.aborted, 'O upscale demorou demais e foi interrompido.')

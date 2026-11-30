@@ -355,6 +355,8 @@ describe('POST /api/replicate/remove-bg', () => {
             id: 'pred_1',
             status: 'succeeded',
             output: 'https://replicate.test/out.png',
+            hardware: 'gpu-t4',
+            metrics: { predict_time: 2 },
           })
         }
         if (call.url === 'https://replicate.test/out.png') {
@@ -371,6 +373,13 @@ describe('POST /api/replicate/remove-bg', () => {
       provider: 'replicate',
       model: 'lucataco/remove-bg',
       data: [{ b64_json: pngBytes.toString('base64'), media_type: 'image/png' }],
+      usage: {
+        provider: 'replicate',
+        cost_estimated: true,
+        predict_time: 2,
+        hardware: 'gpu-t4',
+        cost: 0.00045,
+      },
     })
     expect(calls[0].headers.Authorization).toBe('Bearer r8_teste')
     expect(calls[0].headers.Prefer).toMatch(/^wait=/)
@@ -397,6 +406,7 @@ describe('POST /api/replicate/upscale', () => {
             id: 'pred_up',
             status: 'succeeded',
             output: 'https://replicate.test/up.png',
+            metrics: { predict_time: 4 },
           })
         }
         if (call.url === 'https://replicate.test/up.png') {
@@ -418,6 +428,13 @@ describe('POST /api/replicate/upscale', () => {
       model: 'nightmareai/real-esrgan',
       scale: 2,
       data: [{ b64_json: pngBytes.toString('base64'), media_type: 'image/png' }],
+      usage: {
+        provider: 'replicate',
+        cost_estimated: true,
+        predict_time: 4,
+        hardware: 'gpu-t4',
+        cost: 0.0009,
+      },
     })
     expect(calls[0].body).toEqual({
       input: { image: tinyPng, scale: 2, face_enhance: true },

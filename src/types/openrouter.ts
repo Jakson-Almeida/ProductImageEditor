@@ -34,7 +34,15 @@ export interface ImageUsage {
   prompt_tokens?: number
   completion_tokens?: number
   total_tokens?: number
+  /** Custo em USD (OpenRouter informa; na Replicate é estimado a partir do predict_time). */
   cost?: number
+  /** Segundos de execução na Replicate (`metrics.predict_time`). */
+  predict_time?: number
+  /** SKU de hardware usado na estimativa (ex.: gpu-t4). */
+  hardware?: string
+  /** true quando o custo foi estimado localmente (Replicate não devolve USD). */
+  cost_estimated?: boolean
+  provider?: 'openrouter' | 'replicate'
 }
 
 export interface ImageReference {
